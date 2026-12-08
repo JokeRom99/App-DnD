@@ -29,6 +29,17 @@ export function subrace(ch) {
   return race(ch)?.subraces.find((s) => s.id === ch.subraceId) || null;
 }
 
+/** Sous-classe choisie (du SRD ou personnalisée), ou null. */
+export function subclass(ch) {
+  const c = cls(ch);
+  if (ch.subclassId === 'custom') {
+    const cs = ch.customSubclass || {};
+    const name = cs.name || 'Sous-classe personnalisée';
+    return { id: 'custom', en: name, fr: name, custom: true, flavor: c.subclass.flavor, desc: cs.desc || [], features: cs.features || [] };
+  }
+  return ch.subclassId ? c.subclass : null;
+}
+
 /** Historique (du SRD ou personnalisé). */
 export function background(ch) {
   if (ch.backgroundId === 'custom') {
@@ -169,15 +180,29 @@ export function classSpells(ch) {
 
 // --- Capacités et ressources ------------------------------------------------------------
 
+/**
+ * Capacités gagnées à un niveau précis : [{ id, level, sub, name, desc, options }].
+ * `subclassId` / `custom` permettent de prévoir celles d'une sous-classe pas encore choisie.
+ */
+export function featuresAtLevel(ch, level, sc = subclass(ch)) {
+  const c = cls(ch);
+  const lv = c.levels[level - 1];
+  const list = lv.features.filter((id) => DB.features[id]).map((id) => ({ id, level, sub: false }));
+  if (sc && !sc.custom) list.push(...lv.subFeatures.filter((id) => DB.features[id]).map((id) => ({ id, level, sub: true })));
+  const out = list.map((f) => ({ ...f, name: DB.features[f.id].en, desc: DB.features[f.id].desc, options: DB.features[f.id].options }));
+  if (sc?.custom) {
+    sc.features.forEach((f, i) => {
+      if (Number(f.level) === level) out.push({ id: `custom-${i}`, level, sub: true, custom: true, name: f.name, desc: f.desc });
+    });
+  }
+  return out;
+}
+
 /** Capacités de classe (et de sous-classe) acquises jusqu'au niveau actuel. */
 export function currentFeatures(ch) {
-  const c = cls(ch);
   const list = [];
-  for (const lv of c.levels.slice(0, ch.level)) {
-    for (const id of lv.features) list.push({ id, level: lv.level, sub: false });
-    if (ch.subclassId) for (const id of lv.subFeatures) list.push({ id, level: lv.level, sub: true });
-  }
-  return list.filter((f) => DB.features[f.id]);
+  for (let l = 1; l <= ch.level; l++) list.push(...featuresAtLevel(ch, l));
+  return list;
 }
 
 export function raceTraits(ch) {
@@ -293,7 +318,8 @@ export function buildCharacter(choices) {
     customSubrace: choices.customSubrace || null,
     customBackground: choices.customBackground || null,
     classId: choices.classId,
-    subclassId: c.subclassLevel <= 1 ? c.subclass.id : null,
+    subclassId: c.subclassLevel <= 1 ? (choices.subclassId || c.subclass.id) : null,
+    customSubclass: choices.customSubclass || null,
     backgroundId: choices.backgroundId,
     alignment: choices.alignment || '',
     level: 1,

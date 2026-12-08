@@ -50,13 +50,13 @@ function versionDetail(v) {
   return `
     <section class="card">
       <h3>${esc(ch.name)}</h3>
-      <p>${esc(nm(R.race(ch)))} · ${esc(nm(c))} niveau ${ch.level}${ch.subclassId ? ` · ${esc(nm(c.subclass))}` : ''}</p>
+      <p>${esc(nm(R.race(ch)))} · ${esc(nm(c))} niveau ${ch.level}${R.subclass(ch) ? ` · ${esc(nm(R.subclass(ch)))}` : ''}</p>
       <p class="hint">Enregistrée le ${fmt(v.date)}</p>
       <p><b>PV max :</b> ${R.maxHP(ch)} · <b>CA :</b> ${R.armorClass(ch)} · <b>Maîtrise :</b> +${R.profBonus(ch)}</p>
       <p><b>Caractéristiques :</b> ${ABILITIES.map((a) => `${abbr(a)} ${R.score(ch, a)}`).join(' · ')}</p>
       <p><b>Compétences :</b> ${esc(ch.skillProfs.map((s) => nm(DB.skillById[s])).join(', '))}</p>
       ${ch.spells.known.length ? `<p><b>Sorts :</b> ${esc(ch.spells.known.map((s) => DB.spellById[s]?.en || s).join(', '))}</p>` : ''}
-      <p><b>Capacités :</b> ${esc(R.currentFeatures(ch).map((f) => DB.features[f.id].en).join(', '))}</p>
+      <p><b>Capacités :</b> ${esc(R.currentFeatures(ch).map((f) => f.name).join(', '))}</p>
     </section>
     <button class="primary block" data-restore>Restaurer cette version</button>`;
 }

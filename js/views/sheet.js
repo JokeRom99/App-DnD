@@ -3,6 +3,7 @@ import { DB, nm, ABILITIES, abbr, abilityName, spellLink } from '../data.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
+import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
   ['combat', 'Combat'], ['carac', 'Caracs'], ['sorts', 'Sorts'], ['capacites', 'Capacités'], ['notes', 'Notes'], ['suivi', 'Suivi'],
@@ -21,7 +22,7 @@ export function renderSheet(app, id, tab = 'combat') {
     <header class="topbar">
       <a class="icon-btn" href="#/" aria-label="Retour à la liste">‹</a>
       <div class="title"><h1>${esc(ch.name)}</h1>
-        <small>${esc(nm(R.subrace(ch)) || nm(R.race(ch)))} · ${esc(nm(c))} niv. ${ch.level}${ch.subclassId ? ` · ${esc(nm(c.subclass))}` : ''}</small></div>
+        <small>${esc(nm(R.subrace(ch)) || nm(R.race(ch)))} · ${esc(nm(c))} niv. ${ch.level}${R.subclass(ch) ? ` · ${esc(nm(R.subclass(ch)))}` : ''}</small></div>
       <button class="icon-btn" id="menu" aria-label="Menu">⋮</button>
     </header>
     <nav class="tabs">${tabs.map(([t, l]) => `<a href="#/perso/${ch.id}/${t}" class="${t === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
@@ -278,11 +279,11 @@ function tabFeatures(ch) {
     <section class="card">
       <h3>Capacités de classe</h3>
       ${feats.map((f) => {
-        const d = DB.features[f.id];
         const opts = [ch.featureChoices?.[f.id]].flat().filter((o) => o && DB.features[o]);
         const extra = opts.map((o) => `<div class="chosen"><b>Choix : ${esc(DB.features[o].en)}</b>${paragraphs(DB.features[o].desc)}</div>`).join('');
-        return rule(`${esc(d.en)} <small>niv. ${f.level}${f.sub ? ` · ${esc(nm(c.subclass))}` : ''}</small>`, d.desc, extra);
+        return rule(`${esc(f.name)} <small>niv. ${f.level}${f.sub ? ` · ${esc(nm(R.subclass(ch)))}` : ''}</small>`, f.desc, extra);
       }).join('')}
+      ${ch.level >= c.subclassLevel ? '<button class="block" data-act="change-subclass">Changer de sous-classe</button>' : ''}
     </section>
     <section class="card">
       <h3>Traits raciaux</h3>
@@ -312,6 +313,28 @@ function tabNotes(ch) {
       <p><b>Alignement :</b> ${esc(ch.alignment || '—')} · <b>Joueur :</b> ${esc(ch.player || '—')}</p>
       <p><b>Maîtrises de classe :</b> ${esc(R.cls(ch).proficiencies.join(', '))}</p>
     </section>`;
+}
+
+// --- Sous-classe ----------------------------------------------------------------------------
+
+async function changeSubclass(ch, update) {
+  const value = await modal({
+    title: 'Sous-classe',
+    body: `${subclassPickerHtml(ch.classId, currentValue(ch), 'sc')}<div id="sc-detail"></div>
+      <p class="hint">Les capacités affichées sur la fiche suivront la sous-classe choisie.</p>`,
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => d.querySelector('[name=sc]:checked')?.value }],
+    onOpen: (d) => {
+      const show = () => { d.querySelector('#sc-detail').innerHTML = subclassDetailHtml(ch.classId, d.querySelector('[name=sc]:checked')?.value); };
+      d.addEventListener('change', show);
+      show();
+    },
+  });
+  if (!value || value === currentValue(ch)) return;
+  update(() => {
+    Object.assign(ch, subclassFields(ch.classId, value));
+    R.log(ch, `Sous-classe : ${nm(R.subclass(ch))}.`, 'level');
+  });
+  window.dispatchEvent(new HashChangeEvent('hashchange')); // met aussi à jour l'en-tête
 }
 
 // --- Repos court --------------------------------------------------------------------------
@@ -497,6 +520,7 @@ async function onClick(e, ch, update) {
       R.log(ch, `${nm(DB.skillById[id])} : ${['maîtrise', 'expertise', 'aucune maîtrise'][rank]}.`);
     }); break;
     case 'add-spells': addSpells(ch, update); break;
+    case 'change-subclass': changeSubclass(ch, update); break;
     case 'toggle-rests': showRests = b.checked; update(() => {}); break;
     case 'add-log': {
       const box = b.parentElement.querySelector('[data-lognote]');

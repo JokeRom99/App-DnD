@@ -3,6 +3,7 @@ import { DB, nm, ABILITIES, abilityName } from '../data.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
+import { subclassPickerHtml, subclassFields } from '../subclassPicker.js';
 
 /** Capacités où l'on choisit plusieurs options d'un coup. */
 const MULTI = { 'eldritch-invocations': 2, 'metamagic-1': 2 };
@@ -16,9 +17,13 @@ export function renderLevelUp(app, id) {
   const entry = c.levels[N - 1];
   const prev = c.levels[N - 2];
   const getsSubclass = !ch.subclassId && N >= c.subclassLevel;
-  const subclassId = ch.subclassId || (getsSubclass ? c.subclass.id : null);
-  const newFeatures = [...entry.features.map((f) => ({ id: f, sub: false })),
-    ...(subclassId ? entry.subFeatures.map((f) => ({ id: f, sub: true })) : [])].filter((f) => DB.features[f.id]);
+  let scValue = c.subclass.id;
+  // Sous-classe prévue (actuelle, ou celle qui est en train d'être choisie).
+  const plannedSubclass = () => {
+    if (!getsSubclass) return R.subclass(ch);
+    return R.subclass({ ...ch, ...subclassFields(ch.classId, scValue) });
+  };
+  let newFeatures = R.featuresAtLevel(ch, N, plannedSubclass());
   const con = R.abilityMod(ch, 'con');
   const avg = R.averageHitDie(c.hitDie);
   const st = { hpMode: 'avg', roll: '', asiMode: 'two', a1: '', a2: '', feat: '', choices: {} };
@@ -58,19 +63,12 @@ export function renderLevelUp(app, id) {
         <p class="hint">Une caractéristique ne peut pas dépasser 20.</p>
       </section>` : ''}
       ${getsSubclass ? `<section class="card">
-        <h3>${esc(c.subclass.flavor || 'Sous-classe')} : ${esc(nm(c.subclass))}</h3>
-        ${paragraphs(c.subclass.desc)}
-        <p class="hint">Le SRD ne contient qu'une sous-classe par classe. Pour une autre (tirée de tes livres),
-          note-la dans les notes du personnage.</p>
+        <h3>Choix de la sous-classe</h3>
+        ${subclassPickerHtml(ch.classId, scValue, 'sc')}
       </section>` : ''}
       <section class="card">
         <h3>Nouvelles capacités</h3>
-        ${newFeatures.map((f) => {
-          const d = DB.features[f.id];
-          const optsHtml = d.options ? optionPicker(f.id, d) : '';
-          return `<details class="rule" open><summary>${esc(d.en)}${f.sub ? ` <small>${esc(nm(c.subclass))}</small>` : ''}</summary>
-            ${paragraphs(d.desc)}${optsHtml}</details>`;
-        }).join('') || '<p class="empty">Pas de nouvelle capacité à ce niveau.</p>'}
+        <div id="features">${featuresHtml()}</div>
         ${entry.prof > prev.prof ? `<p><b>Bonus de maîtrise :</b> ${signed(entry.prof)}</p>` : ''}
       </section>
       ${spellNotes.length ? `<section class="card"><h3>Magie</h3><ul>${spellNotes.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
@@ -79,12 +77,28 @@ export function renderLevelUp(app, id) {
       <button class="primary block" id="confirm">Passer au niveau ${N}</button>
     </main>`;
 
+  function featuresHtml() {
+    const sc = plannedSubclass();
+    return newFeatures.map((f) => {
+      const d = DB.features[f.id];
+      const optsHtml = d?.options ? optionPicker(f.id, d) : '';
+      return `<details class="rule" open><summary>${esc(f.name)}${f.sub && sc ? ` <small>${esc(nm(sc))}</small>` : ''}</summary>
+        ${paragraphs(f.desc)}${optsHtml}</details>`;
+    }).join('') || '<p class="empty">Pas de nouvelle capacité à ce niveau.</p>';
+  }
+
   const asiBox = app.querySelector('#asi-fields');
   const main = app.querySelector('main');
   main.addEventListener('change', (e) => {
     const t = e.target;
     if (t.name === 'hp') { st.hpMode = t.value; app.querySelector('[name=roll]').hidden = t.value !== 'roll'; }
     if (t.name === 'asi') { st.asiMode = t.value; st.a1 = st.a2 = ''; asiBox.innerHTML = asiFields(ch, t.value); }
+    if (t.name === 'sc') {
+      scValue = t.value;
+      newFeatures = R.featuresAtLevel(ch, N, plannedSubclass());
+      st.choices = {};
+      app.querySelector('#features').innerHTML = featuresHtml();
+    }
     if (t.name === 'a1') st.a1 = t.value;
     if (t.name === 'a2') st.a2 = t.value;
     if (t.name === 'opt') st.choices[t.dataset.feature] = t.value;
@@ -116,15 +130,15 @@ export function renderLevelUp(app, id) {
       } else if (!st.feat.trim()) { toast('Indique le nom du don.'); return; }
       if (changes && Object.entries(changes).some(([a, v]) => R.score(ch, a) + v > 20)) { toast('Une caractéristique ne peut pas dépasser 20.'); return; }
     }
-    const missing = newFeatures.find((f) => DB.features[f.id].options && !MULTI[f.id] && !st.choices[f.id]);
-    if (missing) { toast(`Fais un choix pour « ${DB.features[missing.id].en} ».`); return; }
+    const missing = newFeatures.find((f) => f.options && !MULTI[f.id] && !st.choices[f.id]);
+    if (missing) { toast(`Fais un choix pour « ${missing.name} ».`); return; }
 
     snapshot(ch, `Avant le passage au niveau ${N}`);
     const before = R.maxHP(ch);
     ch.level = N;
     ch.hpGains = ch.hpGains || [];
     ch.hpGains[N - 1] = gain;
-    if (getsSubclass) ch.subclassId = subclassId;
+    if (getsSubclass) Object.assign(ch, subclassFields(ch.classId, scValue));
     if (changes) ch.asi = [...(ch.asi || []), { level: N, changes }];
     if (entry.asi && st.asiMode === 'feat') {
       ch.asi = [...(ch.asi || []), { level: N, changes: {}, feat: st.feat.trim() }];
@@ -134,8 +148,8 @@ export function renderLevelUp(app, id) {
     R.log(ch, `Passage au niveau ${N} : +${gain + con} PV max (${st.hpMode === 'avg' ? 'moyenne' : `d${c.hitDie} = ${gain}`}, Con ${signed(con)}).`, 'level');
     if (changes) R.log(ch, `Amélioration de caractéristiques : ${Object.entries(changes).map(([a, v]) => `${abilityName(a)} +${v} (→ ${R.score(ch, a)})`).join(', ')}.`, 'level');
     if (entry.asi && st.asiMode === 'feat') R.log(ch, `Don : ${st.feat.trim()}.`, 'level');
-    if (getsSubclass) R.log(ch, `${c.subclass.flavor || 'Sous-classe'} : ${nm(c.subclass)}.`, 'level');
-    if (newFeatures.length) R.log(ch, `Nouvelles capacités : ${newFeatures.map((f) => DB.features[f.id].en).join(', ')}.`, 'level');
+    if (getsSubclass) R.log(ch, `${c.subclass.flavor || 'Sous-classe'} : ${nm(R.subclass(ch))}.`, 'level');
+    if (newFeatures.length) R.log(ch, `Nouvelles capacités : ${newFeatures.map((f) => f.name).join(', ')}.`, 'level');
     for (const [f, o] of Object.entries(st.choices)) {
       R.log(ch, `${DB.features[f].en} : ${[o].flat().map((x) => DB.features[x]?.en || x).join(', ')}.`, 'level');
     }

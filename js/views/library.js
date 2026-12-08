@@ -1,0 +1,257 @@
+// Bibliothèque : sous-classes, races et sous-races personnalisées (saisie, copier-coller, partage).
+import { DB, nm, ABILITIES, abbr } from '../data.js';
+import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary } from '../library.js';
+import { parseSubclasses, parseRace, guessClass } from '../importer.js';
+import { esc, toast, confirmBox, download } from '../ui.js';
+
+const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races' };
+const ONE = { subclasses: 'sous-classe', races: 'race', subraces: 'sous-race' };
+
+export function renderLibrary(app, parts) {
+  const [, a, b] = parts;
+  if (a === 'coller') return renderPaste(app);
+  if (a && b) return renderEditor(app, a, b);
+  return renderList(app);
+}
+
+function topbar(title, back) {
+  return `<header class="topbar"><a class="icon-btn" href="${back}" aria-label="Retour">‹</a><h1>${esc(title)}</h1></header>`;
+}
+
+// --- Liste -------------------------------------------------------------------------------
+
+function renderList(app) {
+  const lib = library();
+  const sub = (kind, item) => {
+    if (kind === 'subclasses') return `${nm(DB.classById[item.classId])} · ${item.features.length} capacité(s)`;
+    if (kind === 'subraces') return item.raceId ? nm(DB.raceById[item.raceId]) : 'toutes races';
+    return Object.entries(item.bonuses || {}).filter(([, v]) => v).map(([k, v]) => `${abbr(k)} ${v > 0 ? '+' : ''}${v}`).join(', ') || '—';
+  };
+  app.innerHTML = `${topbar('Bibliothèque', '#/')}
+    <main class="page">
+      <p class="hint">Tes contenus personnalisés (tirés de tes livres ou inventés), proposés ensuite à la création
+        et à la montée de niveau. Ils restent sur ce téléphone : exporte-les pour les partager avec tes joueurs.</p>
+      <a class="button primary block" href="#/biblio/coller">📋 Coller un texte (page web, PDF…)</a>
+      ${Object.keys(LABELS).map((kind) => `<section class="card">
+        <h3>${LABELS[kind]}</h3>
+        ${lib[kind].length ? `<ul class="char-list">${lib[kind].map((x) => `<li><a class="char-card" href="#/biblio/${kind}/${x.id}">
+          <span class="char-name">${esc(x.name)}</span><span class="char-sub">${esc(sub(kind, x))}</span></a></li>`).join('')}</ul>`
+          : '<p class="empty">Aucune pour l\'instant.</p>'}
+        <a class="button block" href="#/biblio/${kind}/nouveau">＋ Nouvelle ${ONE[kind]}</a>
+      </section>`).join('')}
+      <section class="card muted">
+        <h3>Partager</h3>
+        <div class="row">
+          <button id="lib-export">Exporter la bibliothèque</button>
+          <label class="button">Importer un fichier<input type="file" id="lib-import" accept=".json,application/json" hidden></label>
+        </div>
+      </section>
+    </main>`;
+  app.querySelector('#lib-export').addEventListener('click', () => {
+    download(`bibliotheque-dnd-${new Date().toISOString().slice(0, 10)}.json`, libraryPayload());
+  });
+  app.querySelector('#lib-import').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const n = importLibrary(await file.text());
+      toast(`${n} élément(s) importé(s)`);
+      renderList(app);
+    } catch {
+      toast('Fichier illisible : ce n\'est pas un export de bibliothèque');
+    }
+  });
+}
+
+// --- Copier-coller -----------------------------------------------------------------------
+
+function classOptions(selected) {
+  return DB.classes.map((c) => `<option value="${c.id}" ${c.id === selected ? 'selected' : ''}>${esc(nm(c))}</option>`).join('');
+}
+
+function raceOptions(selected, withAll) {
+  return `${withAll ? `<option value="" ${!selected ? 'selected' : ''}>Toutes les races</option>` : ''}
+    ${DB.races.map((r) => `<option value="${r.id}" ${r.id === selected ? 'selected' : ''}>${esc(nm(r))}</option>`).join('')}`;
+}
+
+function renderPaste(app) {
+  const st = { kind: 'subclasses', classId: '', raceId: '', found: [] };
+  app.innerHTML = `${topbar('Coller un texte', '#/biblio')}
+    <main class="page">
+      <p class="hint">Copie le texte depuis ta source (page web, PDF, document) et colle-le ci-dessous.
+        L'application repère les éléments ; tu pourras tout vérifier et corriger avant de les utiliser.</p>
+      <div class="segmented">
+        ${Object.keys(LABELS).map((k) => `<label><input type="radio" name="kind" value="${k}" ${k === st.kind ? 'checked' : ''}> ${LABELS[k]}</label>`).join('')}
+      </div>
+      <label class="field" id="f-class">Classe <select name="classId"><option value="">Détecter automatiquement</option>${classOptions('')}</select></label>
+      <label class="field" id="f-race" hidden>Race de base <select name="raceId">${raceOptions('', true)}</select></label>
+      <label class="field">Texte
+        <textarea name="text" rows="10" placeholder="Colle ici le texte copié…"></textarea></label>
+      <p class="hint" id="kind-hint">Une page de classe entière peut être collée : chaque sous-classe sera détectée.</p>
+      <button class="primary block" id="analyse">Analyser le texte</button>
+      <div id="result"></div>
+    </main>`;
+  const $ = (s) => app.querySelector(s);
+  app.querySelector('main').addEventListener('change', (e) => {
+    if (e.target.name === 'kind') {
+      st.kind = e.target.value;
+      $('#f-class').hidden = st.kind !== 'subclasses';
+      $('#f-race').hidden = st.kind !== 'subraces';
+      $('#kind-hint').textContent = st.kind === 'subclasses'
+        ? 'Une page de classe entière peut être collée : chaque sous-classe sera détectée.'
+        : `Colle le texte d'une seule ${ONE[st.kind]} : la première ligne doit être son nom.`;
+      $('#result').innerHTML = '';
+    }
+  });
+
+  $('#analyse').addEventListener('click', () => {
+    const text = $('[name=text]').value;
+    if (!text.trim()) { toast('Colle d\'abord un texte.'); return; }
+    if (st.kind !== 'subclasses') {
+      const item = parseRace(text);
+      if (!item.name) { toast('Texte non reconnu'); return; }
+      if (st.kind === 'subraces') item.raceId = $('[name=raceId]').value || null;
+      saveItem(st.kind, item);
+      toast(`${ONE[st.kind][0].toUpperCase()}${ONE[st.kind].slice(1)} créée : vérifie les champs`);
+      location.hash = `#/biblio/${st.kind}/${item.id}`;
+      return;
+    }
+    const classId = $('[name=classId]').value || guessClass(text);
+    const c = DB.classById[classId];
+    st.found = parseSubclasses(text, c?.subclassLevel || 3);
+    st.classId = classId;
+    if (!st.found.length) {
+      $('#result').innerHTML = `<p class="error">Aucune sous-classe reconnue. Vérifie que le texte contient des capacités
+        du type « À partir du niveau 3, … », ou crée la sous-classe à la main.</p>`;
+      return;
+    }
+    $('#result').innerHTML = `<section class="card">
+      <h3>${st.found.length} sous-classe(s) trouvée(s)</h3>
+      <label class="field">Classe <select name="classFound">${classOptions(classId)}</select></label>
+      ${st.found.map((s, i) => `<details class="rule"><summary><label class="radio inline"><input type="checkbox" name="pick" value="${i}" checked>
+        ${esc(s.name)}</label> <small>${s.features.length} capacités</small></summary>
+        <ul>${s.features.map((f) => `<li>niv. ${f.level} : ${esc(f.name)}</li>`).join('')}</ul></details>`).join('')}
+      <button class="primary block" id="save-found">Ajouter à la bibliothèque</button>
+    </section>`;
+    $('#save-found').addEventListener('click', () => {
+      const cid = $('[name=classFound]').value;
+      const picks = [...app.querySelectorAll('[name=pick]:checked')].map((x) => st.found[Number(x.value)]);
+      if (!picks.length) { toast('Coche au moins une sous-classe.'); return; }
+      for (const s of picks) saveItem('subclasses', { name: s.name, classId: cid, desc: s.desc, features: s.features });
+      toast(`${picks.length} sous-classe(s) ajoutée(s)`);
+      location.hash = '#/biblio';
+    });
+  });
+}
+
+// --- Éditeurs ----------------------------------------------------------------------------
+
+const toLines = (arr) => (Array.isArray(arr) ? arr.join('\n') : arr || '');
+const fromLines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean);
+
+function bonusFields(bonuses) {
+  return `<div class="base-grid">${ABILITIES.map((a) => `<label>${abbr(a)}
+    <input type="number" inputmode="numeric" min="-4" max="4" data-bonus="${a}" value="${bonuses?.[a] || 0}"></label>`).join('')}</div>`;
+}
+
+function readBonuses(root) {
+  const out = {};
+  root.querySelectorAll('[data-bonus]').forEach((i) => { const v = parseInt(i.value, 10) || 0; if (v) out[i.dataset.bonus] = v; });
+  return out;
+}
+
+function renderEditor(app, kind, id) {
+  if (!LABELS[kind]) { location.hash = '#/biblio'; return; }
+  const isNew = id === 'nouveau';
+  const item = isNew ? { name: '', desc: kind === 'subclasses' ? [] : '', features: [], bonuses: {} } : structuredClone(getItem(kind, id));
+  if (!item) { location.hash = '#/biblio'; return; }
+
+  const featureRow = (f, i) => `<div class="feature-edit" data-i="${i}">
+    <div class="row two">
+      <label class="field">Niveau <input type="number" inputmode="numeric" min="1" max="20" data-f="level" value="${f.level}"></label>
+      <label class="field">Nom <input data-f="name" value="${esc(f.name)}"></label>
+    </div>
+    <label class="field">Description <textarea data-f="desc" rows="5">${esc(toLines(f.desc))}</textarea></label>
+    <button class="link" data-del="${i}">Supprimer cette capacité</button>
+  </div>`;
+
+  let fields = '';
+  if (kind === 'subclasses') {
+    fields = `<label class="field">Classe <select name="classId">${classOptions(item.classId)}</select></label>
+      <label class="field">Présentation <textarea name="desc" rows="4">${esc(toLines(item.desc))}</textarea></label>
+      <h3>Capacités</h3>
+      <div id="features">${item.features.map(featureRow).join('')}</div>
+      <button class="block" id="add-feature">＋ Ajouter une capacité</button>`;
+  } else {
+    fields = `${kind === 'subraces' ? `<label class="field">Race de base <select name="raceId">${raceOptions(item.raceId, true)}</select></label>` : ''}
+      <fieldset><legend>Bonus de caractéristiques</legend>${bonusFields(item.bonuses)}</fieldset>
+      ${kind === 'races' ? `<div class="row two">
+        <label class="field">Vitesse (pieds) <input type="number" inputmode="numeric" name="speed" value="${item.speed || 30}"></label>
+        <label class="field">Taille <select name="size"><option value="Medium">Moyenne</option>
+          <option value="Small" ${item.size === 'Small' ? 'selected' : ''}>Petite</option></select></label></div>
+        <label class="field">Langues <input name="languages" value="${esc(item.languages || '')}"></label>` : ''}
+      <label class="field">Description et traits <textarea name="desc" rows="10">${esc(toLines(item.desc))}</textarea></label>`;
+  }
+
+  app.innerHTML = `${topbar(isNew ? `Nouvelle ${ONE[kind]}` : item.name, '#/biblio')}
+    <main class="page">
+      <label class="field">Nom <input name="name" value="${esc(item.name)}"></label>
+      ${fields}
+      <button class="primary block" id="save">Enregistrer</button>
+      ${isNew ? '' : '<button class="danger block" id="delete">Supprimer</button>'}
+      <p class="hint">Un personnage qui utilise déjà cet élément garde sa propre copie : modifier ou supprimer
+        ici ne change pas les fiches existantes.</p>
+    </main>`;
+
+  const main = app.querySelector('main');
+  const collectFeatures = () => [...main.querySelectorAll('.feature-edit')].map((row) => ({
+    level: Math.max(1, Math.min(20, parseInt(row.querySelector('[data-f=level]').value, 10) || 1)),
+    name: row.querySelector('[data-f=name]').value.trim() || 'Capacité',
+    desc: fromLines(row.querySelector('[data-f=desc]').value),
+  }));
+
+  main.addEventListener('click', (e) => {
+    if (e.target.id === 'add-feature') {
+      item.features = collectFeatures();
+      const lastLevel = item.features[item.features.length - 1]?.level || DB.classById[main.querySelector('[name=classId]').value].subclassLevel;
+      item.features.push({ level: lastLevel, name: '', desc: [] });
+      main.querySelector('#features').innerHTML = item.features.map(featureRow).join('');
+    }
+    if (e.target.dataset.del !== undefined) {
+      item.features = collectFeatures();
+      item.features.splice(Number(e.target.dataset.del), 1);
+      main.querySelector('#features').innerHTML = item.features.map(featureRow).join('');
+    }
+  });
+
+  main.querySelector('#save').addEventListener('click', () => {
+    const name = main.querySelector('[name=name]').value.trim();
+    if (!name) { toast('Donne un nom.'); return; }
+    const out = { ...item, name };
+    if (kind === 'subclasses') {
+      out.classId = main.querySelector('[name=classId]').value;
+      out.desc = fromLines(main.querySelector('[name=desc]').value);
+      out.features = collectFeatures().sort((a, b) => a.level - b.level);
+    } else {
+      out.bonuses = readBonuses(main);
+      out.desc = main.querySelector('[name=desc]').value.trim();
+      if (kind === 'subraces') out.raceId = main.querySelector('[name=raceId]').value || null;
+      if (kind === 'races') {
+        out.speed = parseInt(main.querySelector('[name=speed]').value, 10) || 30;
+        out.size = main.querySelector('[name=size]').value;
+        out.languages = main.querySelector('[name=languages]').value.trim();
+      }
+      delete out.features;
+    }
+    saveItem(kind, out);
+    toast('Enregistré');
+    location.hash = '#/biblio';
+  });
+
+  main.querySelector('#delete')?.addEventListener('click', async () => {
+    if (await confirmBox('Supprimer', `Supprimer « ${item.name} » de la bibliothèque ?`, 'Supprimer', true)) {
+      removeItem(kind, item.id);
+      location.hash = '#/biblio';
+    }
+  });
+}

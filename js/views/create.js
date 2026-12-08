@@ -3,6 +3,8 @@ import { DB, nm, ABILITIES, abbr, abilityName } from '../data.js';
 import { buildCharacter, mod, customRaceObject, log } from '../rules.js';
 import { newId, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
+import { library, subracesFor, getItem } from '../library.js';
+import { subclassPickerHtml, subclassDetailHtml, subclassFields } from '../subclassPicker.js';
 
 const STEPS = ['Identité', 'Race', 'Historique', 'Classe', 'Caractéristiques', 'Résumé'];
 const STANDARD = [15, 14, 13, 12, 10, 8];
@@ -20,7 +22,7 @@ function fresh() {
     customRace: { name: '', desc: '', speed: 30, size: 'Medium', bonuses: {}, languages: '' },
     customSubrace: { name: '', desc: '', bonuses: {} },
     backgroundId: null, customBg: { name: '', skills: [], desc: '' },
-    classId: null, classSkills: [], extraSkills: [], featureChoices: {}, otherProfs: '', equip: {},
+    classId: null, subclass: null, classSkills: [], extraSkills: [], featureChoices: {}, otherProfs: '', equip: {},
     method: 'standard',
     standard: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
     points: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
@@ -105,7 +107,8 @@ function stepIdentity() {
 function stepRace() {
   const grid = `<p>Choisis la race de ton personnage :</p>
     <div class="pick-grid">${DB.races.map((x) => `<button class="pick ${x.id === st.raceId ? 'on' : ''}" data-race="${x.id}">${esc(nm(x))}</button>`).join('')}
-      <button class="pick ${st.raceId === 'custom' ? 'on' : ''}" data-race="custom">Personnalisée…</button></div>`;
+      ${library().races.map((x) => `<button class="pick ${st.raceId === 'custom' && st.customRace.libId === x.id ? 'on' : ''}" data-librace="${x.id}">${esc(x.name)}<small>bibliothèque</small></button>`).join('')}
+      <button class="pick ${st.raceId === 'custom' && !st.customRace.libId ? 'on' : ''}" data-race="custom">Personnalisée…</button></div>`;
   if (st.raceId === 'custom') {
     const cr = st.customRace;
     return `${grid}<div class="card detail">
@@ -140,7 +143,8 @@ function stepRace() {
         <select name="subrace">
           ${r.subraces.length ? '' : `<option value="" ${!st.subraceId ? 'selected' : ''}>Aucune</option>`}
           ${r.subraces.map((s) => `<option value="${s.id}" ${s.id === st.subraceId ? 'selected' : ''}>${esc(nm(s))}</option>`).join('')}
-          <option value="custom" ${st.subraceId === 'custom' ? 'selected' : ''}>Personnalisée…</option>
+          ${subracesFor(st.raceId).map((x) => `<option value="lib:${x.id}" ${st.subraceId === 'custom' && st.customSubrace.libId === x.id ? 'selected' : ''}>${esc(x.name)} (bibliothèque)</option>`).join('')}
+          <option value="custom" ${st.subraceId === 'custom' && !st.customSubrace.libId ? 'selected' : ''}>Personnalisée…</option>
         </select></label>
       ${st.subraceId === 'custom' ? `<div class="sub-custom">
         <p class="hint">Le SRD ne contient qu'une sous-race par race. Saisis ici celle de tes livres
@@ -232,7 +236,8 @@ function stepClass() {
       </fieldset>
       <h4>Capacités de niveau 1</h4>
       ${lv1.features.map((f) => details(DB.features[f].en, DB.features[f].desc)).join('')}
-      ${c.subclassLevel <= 1 ? details(`${c.subclass.flavor} : ${nm(c.subclass)}`, c.subclass.desc) : ''}
+      ${c.subclassLevel <= 1 ? `${subclassPickerHtml(c.id, st.subclass || c.subclass.id, 'subclass')}
+        <div class="sub-custom">${subclassDetailHtml(c.id, st.subclass || c.subclass.id)}</div>` : ''}
     </div>`;
   }
   return `<p>Choisis la classe de ton personnage :</p>
@@ -363,6 +368,7 @@ function draft() {
     customSubrace: st.subraceId === 'custom' ? { ...st.customSubrace, name: st.customSubrace.name.trim(), bonuses: clean(st.customSubrace.bonuses) } : null,
     backgroundId: st.backgroundId,
     customBackground: st.backgroundId === 'custom' ? { ...st.customBg, name: st.customBg.name.trim() } : null,
+    ...subclassFields(st.classId, st.subclass || DB.classById[st.classId].subclass.id),
     abilities: baseScores(), racialChoice,
     skills: [...bgSkills(), ...st.classSkills, ...st.extraSkills],
     featureChoices: { ...st.featureChoices },
@@ -420,7 +426,7 @@ function logCreation(ch) {
     `Compétences : ${ch.skillProfs.map((s) => nm(DB.skillById[s])).join(', ')}.`,
   ];
   for (const [f, o] of Object.entries(ch.featureChoices)) lines.push(`${DB.features[f]?.en} : ${DB.features[o]?.en || o}.`);
-  if (c.subclassLevel <= 1) lines.push(`${c.subclass.flavor} : ${nm(c.subclass)}.`);
+  if (c.subclassLevel <= 1) lines.push(`${c.subclass.flavor} : ${ch.customSubclass?.name || nm(c.subclass)}.`);
   lines.push(`Équipement choisi : ${chosenEquipment().join(' ; ') || '—'}.`);
   lines.push(`Points de vie : ${ch.hp.current}.`);
   for (const l of lines) log(ch, l, 'level');
@@ -461,7 +467,18 @@ function bind(app) {
       return true;
     };
     if (t.name === 'alignment') st.alignment = t.value;
-    else if (t.name === 'subrace') { st.subraceId = t.value || null; redraw(); }
+    else if (t.name === 'subrace') {
+      if (t.value.startsWith('lib:')) {
+        const item = getItem('subraces', t.value.slice(4));
+        st.subraceId = 'custom';
+        st.customSubrace = { libId: item.id, name: item.name, desc: item.desc || '', bonuses: { ...(item.bonuses || {}) } };
+      } else {
+        st.subraceId = t.value || null;
+        if (t.value === 'custom') st.customSubrace = { name: '', desc: '', bonuses: {} };
+      }
+      redraw();
+    }
+    else if (t.name === 'subclass') { st.subclass = t.value; redraw(); }
     else if (t.name === 'cr-size') st.customRace.size = t.value;
     else if (t.name === 'crb' || t.name === 'csb') redraw();
     else if (t.name === 'racial') toggle(st.racialChoice, raceObj().bonusChoice.choose);
@@ -478,10 +495,20 @@ function bind(app) {
   step.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.race) {
-      if (st.raceId !== b.dataset.race) {
+    if (b.dataset.librace) {
+      const item = getItem('races', b.dataset.librace);
+      st.raceId = 'custom';
+      st.subraceId = null;
+      st.racialChoice = [];
+      st.extraSkills = [];
+      st.customRace = { libId: item.id, name: item.name, desc: item.desc || '', speed: item.speed || 30, size: item.size || 'Medium',
+        bonuses: { ...(item.bonuses || {}) }, languages: item.languages || '' };
+      redraw();
+    } else if (b.dataset.race) {
+      if (st.raceId !== b.dataset.race || st.customRace.libId) {
         st.raceId = b.dataset.race;
         st.subraceId = st.raceId === 'custom' ? null : DB.raceById[st.raceId].subraces[0]?.id || null;
+        if (st.raceId === 'custom') st.customRace = { name: '', desc: '', speed: 30, size: 'Medium', bonuses: {}, languages: '' };
         st.racialChoice = [];
         st.extraSkills = [];
       }
@@ -495,6 +522,7 @@ function bind(app) {
       if (st.classId !== b.dataset.class) {
         st.classId = b.dataset.class;
         st.classSkills = [];
+        st.subclass = null;
         st.featureChoices = {};
         st.otherProfs = '';
         st.equip = {};

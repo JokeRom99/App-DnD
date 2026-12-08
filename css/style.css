@@ -281,3 +281,8 @@ dialog.modal footer:has(> :nth-child(2):last-child) button { flex: 1; }
 .log li.rest { color: var(--muted); }
 .log li.note { border-left: 3px solid #7fb6ea; padding-left: .6rem; }
 .tabs a { padding-inline: .55rem; font-size: .9rem; }
+
+/* Bibliothèque */
+.feature-edit { border-top: 1px solid var(--line); padding-top: .8rem; margin-top: .4rem; }
+.radio.inline { display: inline-flex; padding: 0; }
+.subclass-pick .radio small { margin-left: .3rem; }

@@ -6,6 +6,7 @@ import { renderSheet } from './views/sheet.js';
 import { renderLevelUp } from './views/levelup.js';
 import { renderHistory } from './views/history.js';
 import { renderAbout } from './views/about.js';
+import { renderLibrary } from './views/library.js';
 
 const app = document.getElementById('app');
 
@@ -21,6 +22,7 @@ async function route() {
       return renderSheet(app, parts[1], parts[2]);
     }
     if (parts[0] === 'infos') return renderAbout(app);
+    if (parts[0] === 'biblio') return renderLibrary(app, parts);
     return renderList(app);
   } catch (err) {
     console.error(err);

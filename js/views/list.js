@@ -17,6 +17,7 @@ export function renderList(app) {
         ${chars.length ? `<ul class="char-list">${chars.map(card).join('')}</ul>`
           : '<p class="empty">Aucun personnage pour l\'instant. Crée ton premier héros !</p>'}
         <a class="button primary block" href="#/nouveau">＋ Créer un personnage</a>
+        <a class="button block" href="#/biblio">📚 Bibliothèque (races, sous-races, sous-classes perso)</a>
       </section>
       <section class="card muted">
         <h3>Sauvegarde</h3>
