@@ -1,0 +1,50 @@
+// Point d'entrée : chargement des données et navigation entre les écrans.
+import { loadData } from './data.js';
+import { renderList } from './views/list.js';
+import { renderCreate } from './views/create.js';
+import { renderSheet } from './views/sheet.js';
+import { renderLevelUp } from './views/levelup.js';
+import { renderHistory } from './views/history.js';
+import { renderAbout } from './views/about.js';
+
+const app = document.getElementById('app');
+
+async function route() {
+  const hash = location.hash.replace(/^#\/?/, '');
+  const parts = hash.split('/').filter(Boolean);
+  window.scrollTo(0, 0);
+  try {
+    if (parts[0] === 'nouveau') return renderCreate(app);
+    if (parts[0] === 'perso' && parts[1]) {
+      if (parts[2] === 'niveau') return renderLevelUp(app, parts[1]);
+      if (parts[2] === 'historique') return renderHistory(app, parts[1], parts[3]);
+      return renderSheet(app, parts[1], parts[2]);
+    }
+    if (parts[0] === 'infos') return renderAbout(app);
+    return renderList(app);
+  } catch (err) {
+    console.error(err);
+    app.innerHTML = `<div class="page"><p class="error">Une erreur est survenue : ${String(err.message)}</p>
+      <a class="button" href="#/">Retour à l'accueil</a></div>`;
+  }
+}
+
+async function start() {
+  try {
+    await loadData();
+  } catch (err) {
+    app.innerHTML = '<div class="page"><p class="error">Impossible de charger les données. Vérifie ta connexion puis recharge la page.</p></div>';
+    return;
+  }
+  window.addEventListener('hashchange', route);
+  route();
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+start();

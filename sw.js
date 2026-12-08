@@ -1,0 +1,47 @@
+// Service worker : met l'application en cache pour qu'elle fonctionne sans connexion.
+// Change VERSION à chaque mise à jour pour que les téléphones récupèrent les nouveaux fichiers.
+const VERSION = 'v1.0.0';
+const CACHE = `dnd-companion-${VERSION}`;
+const FILES = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'css/style.css',
+  'js/main.js',
+  'js/data.js',
+  'js/rules.js',
+  'js/store.js',
+  'js/ui.js',
+  'js/views/list.js',
+  'js/views/create.js',
+  'js/views/sheet.js',
+  'js/views/levelup.js',
+  'js/views/history.js',
+  'js/views/about.js',
+  'data/srd-2014.json',
+  'icons/icon.svg',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('dnd-companion-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// Fichiers de l'application : d'abord le cache (rapide, hors connexion).
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  event.respondWith(
+    caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || fetch(event.request)),
+  );
+});

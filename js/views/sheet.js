@@ -1,0 +1,508 @@
+// Fiche de personnage : combat, caractéristiques, sorts, capacités et notes.
+import { DB, nm, ABILITIES, abbr, abilityName, spellLink } from '../data.js';
+import * as R from '../rules.js';
+import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
+import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
+
+const TABS = [
+  ['combat', 'Combat'], ['carac', 'Caracs'], ['sorts', 'Sorts'], ['capacites', 'Capacités'], ['notes', 'Notes'],
+];
+const LEVEL_NAMES = ['Tours de magie', 'Niveau 1', 'Niveau 2', 'Niveau 3', 'Niveau 4', 'Niveau 5', 'Niveau 6', 'Niveau 7', 'Niveau 8', 'Niveau 9'];
+
+export function renderSheet(app, id, tab = 'combat') {
+  const ch = getCharacter(id);
+  if (!ch) { app.innerHTML = '<div class="page"><p>Personnage introuvable.</p><a class="button" href="#/">Retour</a></div>'; return; }
+  migrate(ch);
+  const tabs = TABS.filter(([t]) => t !== 'sorts' || R.isCaster(ch));
+  if (!tabs.some(([t]) => t === tab)) tab = 'combat';
+  const c = R.cls(ch);
+
+  app.innerHTML = `
+    <header class="topbar">
+      <a class="icon-btn" href="#/" aria-label="Retour à la liste">‹</a>
+      <div class="title"><h1>${esc(ch.name)}</h1>
+        <small>${esc(nm(R.race(ch)))} · ${esc(nm(c))} niv. ${ch.level}${ch.subclassId ? ` · ${esc(nm(c.subclass))}` : ''}</small></div>
+      <button class="icon-btn" id="menu" aria-label="Menu">⋮</button>
+    </header>
+    <nav class="tabs">${tabs.map(([t, l]) => `<a href="#/perso/${ch.id}/${t}" class="${t === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
+    <main class="page sheet" id="tab"></main>`;
+
+  const main = app.querySelector('#tab');
+  const views = { combat: tabCombat, carac: tabAbilities, sorts: tabSpells, capacites: tabFeatures, notes: tabNotes };
+
+  const draw = () => {
+    const y = window.scrollY;
+    main.innerHTML = views[tab](ch);
+    window.scrollTo(0, y);
+  };
+  const update = (fn) => { fn(ch); saveCharacter(ch); draw(); };
+
+  draw();
+  main.addEventListener('click', (e) => onClick(e, ch, update, draw));
+  main.addEventListener('change', (e) => onChange(e, ch, update));
+  main.addEventListener('input', (e) => onInput(e, ch));
+  app.querySelector('#menu').addEventListener('click', () => openMenu(ch));
+}
+
+/** Complète les anciennes fiches si de nouveaux champs apparaissent. */
+function migrate(ch) {
+  ch.used ||= {};
+  ch.counters ||= [];
+  ch.conditions ||= [];
+  ch.spells ||= { known: [], prepared: [] };
+  ch.slotsUsed ||= [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  ch.deathSaves ||= { success: 0, fail: 0 };
+  ch.money ||= { pp: 0, gp: 0, sp: 0, cp: 0 };
+}
+
+// --- Composants ---------------------------------------------------------------------------
+
+/** Cases à cocher représentant des utilisations (cochée = utilisée). */
+function pips(kind, key, max, used) {
+  if (max > 12) {
+    return `<span class="stepper"><button data-act="use" data-kind="${kind}" data-key="${key}" aria-label="utiliser">−</button>
+      <b>${max - used}</b><small>/${max}</small>
+      <button data-act="restore" data-kind="${kind}" data-key="${key}" aria-label="récupérer">+</button></span>`;
+  }
+  let html = '<span class="pips">';
+  for (let i = 0; i < max; i++) {
+    html += `<button class="pip ${i < used ? 'used' : ''}" data-act="pip" data-kind="${kind}" data-key="${key}" data-i="${i}"
+      aria-label="${i < used ? 'utilisé' : 'disponible'}"></button>`;
+  }
+  return html + '</span>';
+}
+
+function rule(title, desc, extra = '') {
+  return `<details class="rule"><summary>${title}</summary>${paragraphs(desc)}${extra}</details>`;
+}
+
+// --- Onglet Combat ------------------------------------------------------------------------
+
+function tabCombat(ch) {
+  const max = R.maxHP(ch);
+  const c = R.cls(ch);
+  const pct = Math.max(0, Math.min(100, (ch.hp.current / max) * 100));
+  const hdLeft = ch.level - (ch.hitDiceUsed || 0);
+  const down = ch.hp.current === 0;
+  return `
+    <section class="card hp-card ${down ? 'down' : ''}">
+      <div class="hp-main">
+        <div><span class="label">Points de vie</span>
+          <span class="hp-value"><b>${ch.hp.current}</b> / ${max}</span>
+          ${ch.hp.temp ? `<span class="temp">+${ch.hp.temp} temporaires</span>` : ''}</div>
+        <div class="hp-quick"><button data-act="hp" data-d="-1" aria-label="moins 1">−1</button><button data-act="hp" data-d="1" aria-label="plus 1">+1</button></div>
+      </div>
+      <div class="bar"><span style="width:${pct}%"></span></div>
+      <div class="row three">
+        <button class="danger" data-act="damage">Dégâts</button>
+        <button class="good" data-act="heal">Soins</button>
+        <button data-act="temp">PV temp.</button>
+      </div>
+      ${down ? `<div class="death">
+        <span class="label">Jets contre la mort</span>
+        <div>Réussites ${pips('death', 'success', 3, ch.deathSaves.success)}</div>
+        <div>Échecs ${pips('death', 'fail', 3, ch.deathSaves.fail)}</div></div>` : ''}
+    </section>
+    <section class="stat-grid">
+      <button class="stat" data-act="ac"><span class="label">CA</span><b>${R.armorClass(ch)}</b><small>${ch.ac == null ? 'sans armure' : 'modifier'}</small></button>
+      <div class="stat"><span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
+      <div class="stat"><span class="label">Vitesse</span><b>${R.speed(ch)}</b><small>pieds · ${Math.round(R.speed(ch) * 0.3)} m</small></div>
+      <div class="stat"><span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
+      <div class="stat"><span class="label">Perception passive</span><b>${R.passivePerception(ch)}</b></div>
+      <div class="stat"><span class="label">Dés de vie</span><b>${hdLeft}</b><small>/ ${ch.level} d${c.hitDie}</small></div>
+    </section>
+    <section class="row two">
+      <button data-act="hitdie" ${hdLeft <= 0 ? 'disabled' : ''}>Utiliser un dé de vie</button>
+      <button data-act="concentration">Test de concentration</button>
+    </section>
+    <section class="card">
+      <h3>États</h3>
+      <div class="chips">${DB.conditions.filter((x) => x.id !== 'exhaustion').map((x) => `<button class="chip ${ch.conditions.includes(x.id) ? 'on' : ''}"
+        data-act="cond" data-id="${x.id}">${esc(nm(x))}</button>`).join('')}</div>
+      <div class="exhaustion">Épuisement : <span class="stepper"><button data-act="exh" data-d="-1" aria-label="moins">−</button>
+        <b>${ch.exhaustion || 0}</b><button data-act="exh" data-d="1" aria-label="plus">+</button></span></div>
+      ${[...ch.conditions, ...(ch.exhaustion ? ['exhaustion'] : [])].map((id) => {
+        const x = DB.conditionById[id];
+        return rule(esc(nm(x)), x.desc);
+      }).join('')}
+    </section>
+    ${resourceSection(ch, true)}
+    <section class="row two rests">
+      <button data-act="short">☕ Repos court</button>
+      <button data-act="long" class="primary">🌙 Repos long</button>
+    </section>`;
+}
+
+function resourceSection(ch, compact) {
+  const res = R.resources(ch);
+  const slots = R.isCaster(ch) ? R.spellSlots(ch) : [];
+  const hasSlots = slots.some((n) => n > 0);
+  if (!res.length && !ch.counters.length && !(compact && hasSlots)) return '';
+  return `<section class="card">
+    <h3>Ressources</h3>
+    ${compact && hasSlots ? `<div class="slots-compact">${slots.map((n, i) => n ? `<div class="res"><span>Emplacements niv. ${i + 1}</span>
+      ${pips('slot', i, n, ch.slotsUsed[i] || 0)}</div>` : '').join('')}</div>` : ''}
+    ${res.map((r) => `<div class="res"><span>${esc(r.name)} <small>${r.reset === 'short' ? 'repos court' : 'repos long'}</small>
+      ${r.note ? `<small class="note">${esc(r.note)}</small>` : ''}</span>${pips('res', r.id, r.max, ch.used[r.id] || 0)}</div>`).join('')}
+    ${ch.counters.map((k) => `<div class="res"><span>${esc(k.name)} <small>${{ short: 'repos court', long: 'repos long', none: 'manuel' }[k.reset]}</small>
+      ${compact ? '' : `<button class="link" data-act="del-counter" data-id="${k.id}">supprimer</button>`}</span>${pips('counter', k.id, k.max, k.used || 0)}</div>`).join('')}
+    ${compact ? '' : '<button data-act="add-counter" class="block">＋ Ajouter un compteur personnalisé</button>'}
+  </section>`;
+}
+
+// --- Onglet Caractéristiques --------------------------------------------------------------
+
+function tabAbilities(ch) {
+  const c = R.cls(ch);
+  return `
+    <section class="ability-grid">${ABILITIES.map((a) => `
+      <div class="ability">
+        <span class="label">${abilityName(a)}</span>
+        <b class="mod">${signed(R.abilityMod(ch, a))}</b>
+        <span class="score">${R.score(ch, a)}</span>
+        <span class="save ${c.saves.includes(a) ? 'prof' : ''}">Sauv. ${signed(R.saveBonus(ch, a))}</span>
+      </div>`).join('')}
+    </section>
+    <section class="card">
+      <h3>Compétences</h3>
+      <p class="hint">Touche une compétence pour changer sa maîtrise : aucune → maîtrise ● → expertise ◆.</p>
+      <ul class="skills">${DB.skills.map((s) => {
+        const rank = R.skillRank(ch, s.id);
+        return `<li><button data-act="skill" data-id="${s.id}" class="skill r${rank}">
+          <span class="mark">${['○', '●', '◆'][rank]}</span><span class="name">${esc(nm(s))} <small>${abbr(s.ability)}</small></span>
+          <b>${signed(R.skillBonus(ch, s.id))}</b></button></li>`;
+      }).join('')}</ul>
+    </section>
+    <section class="card">
+      <h3>Valeurs de base</h3>
+      <p class="hint">Corrige ici une erreur de saisie (valeur avant bonus raciaux et améliorations).</p>
+      <div class="base-grid">${ABILITIES.map((a) => `<label>${abbr(a)}
+        <input type="number" inputmode="numeric" min="1" max="30" data-base="${a}" value="${ch.baseAbilities[a]}"></label>`).join('')}</div>
+    </section>`;
+}
+
+// --- Onglet Sorts -------------------------------------------------------------------------
+
+function tabSpells(ch) {
+  const slots = R.spellSlots(ch);
+  const prepares = R.PREPARES.includes(ch.classId);
+  const entry = R.levelEntry(ch);
+  const known = ch.spells.known.map((id) => DB.spellById[id]).filter(Boolean);
+  const cantrips = known.filter((s) => s.level === 0).length;
+  const leveled = known.filter((s) => s.level > 0).length;
+  const prepared = ch.spells.prepared.filter((id) => DB.spellById[id]?.level > 0).length;
+  const groups = {};
+  for (const s of known) (groups[s.level] ||= []).push(s);
+
+  return `
+    <section class="stat-grid">
+      <div class="stat"><span class="label">Caractéristique</span><b>${abbr(R.spellAbility(ch))}</b></div>
+      <div class="stat"><span class="label">DD des sorts</span><b>${R.spellDC(ch)}</b></div>
+      <div class="stat"><span class="label">Attaque</span><b>${signed(R.spellAttack(ch))}</b></div>
+    </section>
+    <section class="card">
+      <h3>Emplacements de sorts</h3>
+      ${ch.classId === 'warlock' ? '<p class="hint">Magie de pacte : emplacements récupérés après un repos court ou long.</p>' : ''}
+      ${slots.map((n, i) => n ? `<div class="res"><span>${LEVEL_NAMES[i + 1]}</span>${pips('slot', i, n, ch.slotsUsed[i] || 0)}</div>` : '').join('')
+        || '<p class="hint">Pas encore d\'emplacement à ce niveau.</p>'}
+    </section>
+    <section class="card">
+      <h3>Mes sorts</h3>
+      <p class="hint">
+        ${entry.cantrips ? `Tours de magie : ${cantrips}/${entry.cantrips}. ` : ''}
+        ${entry.known ? `Sorts connus : ${leveled}/${entry.known}. ` : ''}
+        ${prepares ? `Sorts préparés : ${prepared}/${R.preparedMax(ch)} (touche ☆ pour préparer).` : ''}
+        ${ch.classId === 'wizard' ? 'Ajoute ici les sorts de ton grimoire.' : ''}
+      </p>
+      ${Object.keys(groups).sort((a, b) => a - b).map((lv) => `<h4>${LEVEL_NAMES[lv]}</h4>
+        <ul class="spells">${groups[lv].map((s) => spellItem(ch, s, prepares)).join('')}</ul>`).join('')
+        || '<p class="empty">Aucun sort pour l\'instant.</p>'}
+      <button class="block primary" data-act="add-spells">＋ Ajouter des sorts</button>
+    </section>`;
+}
+
+function spellItem(ch, s, prepares) {
+  const isPrepared = ch.spells.prepared.includes(s.id);
+  const tags = [s.conc ? '<span class="tag">C</span>' : '', s.ritual ? '<span class="tag">R</span>' : ''].join('');
+  return `<li>
+    ${prepares && s.level > 0 ? `<button class="star ${isPrepared ? 'on' : ''}" data-act="prepare" data-id="${s.id}" aria-label="préparer">${isPrepared ? '★' : '☆'}</button>` : ''}
+    ${rule(`${esc(s.en)} ${tags}`, s.desc, spellMeta(s) + `<div class="row two"><a class="button" href="${spellLink(s)}" target="_blank" rel="noopener">Plus d'infos (AideDD)</a>
+      <button class="danger" data-act="forget" data-id="${s.id}">Retirer</button></div>`)}
+  </li>`;
+}
+
+function spellMeta(s) {
+  return `<dl class="meta">
+    <dt>École</dt><dd>${esc(DB.schools[s.school] || s.school)}</dd>
+    <dt>Incantation</dt><dd>${esc(s.time)}</dd><dt>Portée</dt><dd>${esc(s.range)}</dd>
+    <dt>Composantes</dt><dd>${esc(s.comp)}${s.material ? ` (${esc(s.material)})` : ''}</dd>
+    <dt>Durée</dt><dd>${s.conc ? 'Concentration, ' : ''}${esc(s.duration)}</dd></dl>
+    ${s.higher.length ? `<p><b>Aux niveaux supérieurs.</b> ${esc(s.higher.join(' '))}</p>` : ''}`;
+}
+
+async function addSpells(ch, update) {
+  const maxLv = R.maxSpellLevel(ch);
+  const list = R.classSpells(ch).filter((s) => s.level <= Math.max(maxLv, 0) && !ch.spells.known.includes(s.id));
+  const body = `
+    <input type="search" class="search" placeholder="Rechercher (nom anglais)…" name="q">
+    <div class="spell-pick">${list.map((s) => `<label data-name="${esc(s.en.toLowerCase())}"><input type="checkbox" value="${s.id}">
+      <span>${esc(s.en)}</span><small>${s.level ? `niv. ${s.level}` : 'tour'} · ${esc(DB.schools[s.school] || '')}</small></label>`).join('')}</div>
+    <p class="hint">Liste de la classe jusqu'au niveau de sort ${maxLv}.</p>`;
+  const chosen = await modal({
+    title: 'Ajouter des sorts', body,
+    buttons: [{ label: 'Annuler', value: null },
+      { label: 'Ajouter', primary: true, value: (d) => [...d.querySelectorAll('.spell-pick input:checked')].map((i) => i.value) }],
+    onOpen: (d) => d.querySelector('[name=q]').addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      d.querySelectorAll('.spell-pick label').forEach((l) => { l.hidden = !l.dataset.name.includes(q); });
+    }),
+  });
+  if (chosen?.length) update(() => { ch.spells.known.push(...chosen); });
+}
+
+// --- Onglet Capacités ---------------------------------------------------------------------
+
+function tabFeatures(ch) {
+  const c = R.cls(ch);
+  const feats = R.currentFeatures(ch);
+  const bg = R.background(ch);
+  return `
+    ${resourceSection(ch, false) || `<section class="card"><h3>Ressources</h3>
+      <button data-act="add-counter" class="block">＋ Ajouter un compteur personnalisé</button></section>`}
+    <section class="card">
+      <h3>Capacités de classe</h3>
+      ${feats.map((f) => {
+        const d = DB.features[f.id];
+        const opts = [ch.featureChoices?.[f.id]].flat().filter((o) => o && DB.features[o]);
+        const extra = opts.map((o) => `<div class="chosen"><b>Choix : ${esc(DB.features[o].en)}</b>${paragraphs(DB.features[o].desc)}</div>`).join('');
+        return rule(`${esc(d.en)} <small>niv. ${f.level}${f.sub ? ` · ${esc(nm(c.subclass))}` : ''}</small>`, d.desc, extra);
+      }).join('')}
+    </section>
+    <section class="card">
+      <h3>Traits raciaux</h3>
+      ${R.raceTraits(ch).map((t) => rule(esc(t.en), t.desc)).join('') || '<p class="empty">Aucun trait particulier.</p>'}
+    </section>
+    ${bg ? `<section class="card"><h3>Historique : ${esc(nm(bg))}</h3>${rule(esc(bg.feature.name), bg.feature.desc)}</section>` : ''}
+    <p class="hint">Les descriptions détaillées sont en anglais pour l'instant (traduction à venir).</p>`;
+}
+
+// --- Onglet Notes -------------------------------------------------------------------------
+
+function tabNotes(ch) {
+  const field = (key, label, rows = 4) => `<label class="field">${label}
+    <textarea data-note="${key}" rows="${rows}">${esc(ch[key] || '')}</textarea></label>`;
+  return `
+    <section class="card">
+      <h3>Argent</h3>
+      <div class="money">${[['pp', 'pp'], ['gp', 'po'], ['sp', 'pa'], ['cp', 'pc']].map(([k, l]) => `<label>${l}
+        <input type="number" inputmode="numeric" data-money="${k}" value="${ch.money[k] || 0}"></label>`).join('')}</div>
+    </section>
+    ${field('inventory', 'Équipement', 8)}
+    ${field('languages', 'Langues', 2)}
+    ${field('otherProfs', 'Autres maîtrises (armes, armures, outils)', 3)}
+    ${field('personality', 'Personnalité, idéaux, liens, défauts', 4)}
+    ${field('notes', 'Notes de campagne', 8)}
+    <section class="card muted">
+      <p><b>Alignement :</b> ${esc(ch.alignment || '—')} · <b>Joueur :</b> ${esc(ch.player || '—')}</p>
+      <p><b>Maîtrises de classe :</b> ${esc(R.cls(ch).proficiencies.join(', '))}</p>
+    </section>`;
+}
+
+// --- Événements ---------------------------------------------------------------------------
+
+function changeUse(ch, kind, key, value) {
+  if (kind === 'slot') {
+    const max = R.spellSlots(ch)[key];
+    ch.slotsUsed[key] = Math.max(0, Math.min(max, value));
+  } else if (kind === 'res') {
+    const r = R.resources(ch).find((x) => x.id === key);
+    ch.used[key] = Math.max(0, Math.min(r.max, value));
+  } else if (kind === 'counter') {
+    const k = ch.counters.find((x) => x.id === key);
+    k.used = Math.max(0, Math.min(k.max, value));
+  } else if (kind === 'death') {
+    ch.deathSaves[key] = Math.max(0, Math.min(3, value));
+  }
+}
+
+function currentUse(ch, kind, key) {
+  if (kind === 'slot') return ch.slotsUsed[key] || 0;
+  if (kind === 'res') return ch.used[key] || 0;
+  if (kind === 'counter') return ch.counters.find((x) => x.id === key)?.used || 0;
+  if (kind === 'death') return ch.deathSaves[key];
+  return 0;
+}
+
+async function onClick(e, ch, update) {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act;
+  const kind = b.dataset.kind;
+  const key = kind === 'slot' ? Number(b.dataset.key) : b.dataset.key;
+
+  switch (act) {
+    case 'pip': {
+      const i = Number(b.dataset.i);
+      const used = currentUse(ch, kind, key);
+      update(() => changeUse(ch, kind, key, i < used ? i : i + 1));
+      break;
+    }
+    case 'use': update(() => changeUse(ch, kind, key, currentUse(ch, kind, key) + 1)); break;
+    case 'restore': update(() => changeUse(ch, kind, key, currentUse(ch, kind, key) - 1)); break;
+    case 'hp': update(() => (Number(b.dataset.d) < 0 ? R.damage(ch, 1) : R.heal(ch, 1))); break;
+    case 'damage': {
+      const n = await askNumber('Dégâts subis', 'Nombre de points de dégâts :');
+      if (n > 0) {
+        update(() => R.damage(ch, n));
+        if (ch.hp.current === 0) toast('À 0 PV : jets contre la mort !');
+      }
+      break;
+    }
+    case 'heal': {
+      const n = await askNumber('Soins', 'Nombre de points de vie récupérés :');
+      if (n > 0) update(() => R.heal(ch, n));
+      break;
+    }
+    case 'temp': {
+      const n = await askNumber('Points de vie temporaires', 'Les PV temporaires ne se cumulent pas : on garde la valeur la plus haute.', ch.hp.temp || '');
+      if (n !== null) update(() => { ch.hp.temp = Math.max(0, n); });
+      break;
+    }
+    case 'ac': {
+      const r = await modal({
+        title: 'Classe d\'armure',
+        body: `<p>Saisis ta CA avec armure et bouclier. Laisse vide pour utiliser la CA sans armure (${R.defaultAC(ch)}).</p>
+          <input type="number" inputmode="numeric" name="ac" class="big-input" value="${ch.ac ?? ''}">`,
+        buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => ({ v: d.querySelector('[name=ac]').value }) }],
+      });
+      if (r) update(() => { const v = parseInt(r.v, 10); ch.ac = Number.isNaN(v) ? null : v; });
+      break;
+    }
+    case 'hitdie': {
+      const c = R.cls(ch);
+      const con = R.abilityMod(ch, 'con');
+      const n = await askNumber('Dé de vie', `Lance 1d${c.hitDie} et ajoute ton modificateur de Constitution (${signed(con)}). PV récupérés :`,
+        R.averageHitDie(c.hitDie) + con);
+      if (n !== null) update(() => { ch.hitDiceUsed = (ch.hitDiceUsed || 0) + 1; R.heal(ch, Math.max(0, n)); });
+      break;
+    }
+    case 'concentration': {
+      const n = await askNumber('Test de concentration', 'Dégâts subis :');
+      if (n > 0) {
+        const dc = Math.max(10, Math.floor(n / 2));
+        await modal({ title: 'Test de concentration', body: `<p>Jet de sauvegarde de <b>Constitution</b> (${signed(R.saveBonus(ch, 'con'))}) contre un <b>DD ${dc}</b>.</p>` });
+      }
+      break;
+    }
+    case 'cond': update(() => {
+      const i = ch.conditions.indexOf(b.dataset.id);
+      if (i >= 0) ch.conditions.splice(i, 1); else ch.conditions.push(b.dataset.id);
+    }); break;
+    case 'exh': update(() => { ch.exhaustion = Math.max(0, Math.min(6, (ch.exhaustion || 0) + Number(b.dataset.d))); }); break;
+    case 'short':
+      if (await confirmBox('Repos court', 'Récupérer les capacités qui se rechargent après un repos court ? (Tu peux ensuite utiliser tes dés de vie.)', 'Se reposer')) {
+        update(() => R.shortRest(ch));
+        toast('Repos court terminé');
+      }
+      break;
+    case 'long':
+      if (await confirmBox('Repos long', 'Récupérer tous les PV, emplacements de sorts et capacités, et la moitié des dés de vie ?', 'Se reposer')) {
+        update(() => R.longRest(ch));
+        toast('Repos long terminé');
+      }
+      break;
+    case 'skill': update(() => {
+      const id = b.dataset.id;
+      const rank = R.skillRank(ch, id);
+      ch.skillProfs = ch.skillProfs.filter((s) => s !== id);
+      ch.expertise = (ch.expertise || []).filter((s) => s !== id);
+      if (rank === 0) ch.skillProfs.push(id);
+      if (rank === 1) { ch.skillProfs.push(id); ch.expertise.push(id); }
+    }); break;
+    case 'add-spells': addSpells(ch, update); break;
+    case 'prepare': update(() => {
+      const i = ch.spells.prepared.indexOf(b.dataset.id);
+      if (i >= 0) ch.spells.prepared.splice(i, 1); else ch.spells.prepared.push(b.dataset.id);
+    }); break;
+    case 'forget': update(() => {
+      ch.spells.known = ch.spells.known.filter((s) => s !== b.dataset.id);
+      ch.spells.prepared = ch.spells.prepared.filter((s) => s !== b.dataset.id);
+    }); break;
+    case 'add-counter': {
+      const r = await modal({
+        title: 'Nouveau compteur',
+        body: `<label class="field">Nom <input name="name" placeholder="Ex. : Potion de soins, Munitions…"></label>
+          <label class="field">Nombre maximum <input name="max" type="number" inputmode="numeric" value="1" min="1"></label>
+          <label class="field">Se recharge
+            <select name="reset"><option value="long">après un repos long</option><option value="short">après un repos court ou long</option>
+              <option value="none">jamais (manuel)</option></select></label>`,
+        buttons: [{ label: 'Annuler', value: null }, {
+          label: 'Ajouter', primary: true,
+          value: (d) => ({ name: d.querySelector('[name=name]').value.trim(), max: parseInt(d.querySelector('[name=max]').value, 10), reset: d.querySelector('[name=reset]').value }),
+        }],
+      });
+      if (r && r.name && r.max > 0) update(() => ch.counters.push({ id: newId(), name: r.name, max: Math.min(r.max, 999), reset: r.reset, used: 0 }));
+      break;
+    }
+    case 'del-counter':
+      if (await confirmBox('Supprimer le compteur', 'Supprimer ce compteur ?', 'Supprimer', true)) {
+        update(() => { ch.counters = ch.counters.filter((k) => k.id !== b.dataset.id); });
+      }
+      break;
+    default:
+  }
+}
+
+function onChange(e, ch, update) {
+  const t = e.target;
+  if (t.dataset.base) {
+    const v = parseInt(t.value, 10);
+    if (v >= 1 && v <= 30) update(() => { ch.baseAbilities[t.dataset.base] = v; ch.hp.current = Math.min(ch.hp.current, R.maxHP(ch)); });
+  }
+}
+
+let noteTimer;
+function onInput(e, ch) {
+  const t = e.target;
+  if (t.dataset.note) ch[t.dataset.note] = t.value;
+  else if (t.dataset.money) ch.money[t.dataset.money] = parseInt(t.value, 10) || 0;
+  else return;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => saveCharacter(ch), 400);
+}
+
+// --- Menu ---------------------------------------------------------------------------------
+
+async function openMenu(ch) {
+  const choice = await modal({
+    title: ch.name,
+    body: '<p class="hint">Que veux-tu faire ?</p>',
+    buttons: [
+      { label: ch.level < 20 ? `⬆ Monter au niveau ${ch.level + 1}` : 'Niveau maximum atteint', value: 'levelup' },
+      { label: '🕘 Historique des versions', value: 'history' },
+      { label: '💾 Sauvegarder une version', value: 'snapshot' },
+      { label: '📤 Exporter ce personnage', value: 'export' },
+      { label: '🗑 Supprimer', value: 'delete', danger: true },
+      { label: 'Fermer', value: null },
+    ],
+  });
+  if (choice === 'levelup' && ch.level < 20) location.hash = `#/perso/${ch.id}/niveau`;
+  if (choice === 'history') location.hash = `#/perso/${ch.id}/historique`;
+  if (choice === 'snapshot') {
+    const label = await modal({
+      title: 'Sauvegarder une version',
+      body: '<label class="field">Nom de la version <input name="l" placeholder="Ex. : Avant le donjon"></label>',
+      buttons: [{ label: 'Annuler', value: null }, { label: 'Sauvegarder', primary: true, value: (d) => d.querySelector('[name=l]').value.trim() || 'Sauvegarde manuelle' }],
+    });
+    if (label) { snapshot(ch, label); saveCharacter(ch); toast('Version sauvegardée'); }
+  }
+  if (choice === 'export') {
+    const safe = ch.name.normalize('NFD').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').toLowerCase();
+    download(`${safe || 'personnage'}-niv${ch.level}.json`, exportPayload([ch]));
+  }
+  if (choice === 'delete' && await confirmBox('Supprimer', `Supprimer définitivement ${ch.name} et tout son historique ? Pense à l'exporter avant.`, 'Supprimer', true)) {
+    deleteCharacter(ch.id);
+    toast('Personnage supprimé');
+    location.hash = '#/';
+  }
+}

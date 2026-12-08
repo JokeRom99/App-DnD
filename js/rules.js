@@ -1,0 +1,283 @@
+// Calculs de règles D&D 5e (2014) à partir de la fiche d'un personnage.
+import { DB, ABILITIES } from './data.js';
+
+export const mod = (score) => Math.floor((score - 10) / 2);
+
+export function cls(ch) { return DB.classById[ch.classId]; }
+export function race(ch) { return DB.raceById[ch.raceId]; }
+export function subrace(ch) { return race(ch)?.subraces.find((s) => s.id === ch.subraceId) || null; }
+export function background(ch) { return DB.backgroundById[ch.backgroundId] || null; }
+export function levelEntry(ch, level = ch.level) { return cls(ch).levels[level - 1]; }
+
+/** Bonus raciaux de caractéristiques (race + sous-race + choix du demi-elfe). */
+export function racialBonuses(ch) {
+  const out = Object.fromEntries(ABILITIES.map((a) => [a, 0]));
+  const add = (obj) => { for (const [a, v] of Object.entries(obj || {})) out[a] += v; };
+  add(race(ch)?.bonuses);
+  add(subrace(ch)?.bonuses);
+  add(ch.racialChoice);
+  return out;
+}
+
+/** Bonus obtenus en montant de niveau (amélioration de caractéristiques). */
+export function asiBonuses(ch) {
+  const out = Object.fromEntries(ABILITIES.map((a) => [a, 0]));
+  for (const step of ch.asi || []) {
+    for (const [a, v] of Object.entries(step.changes || {})) out[a] += v;
+  }
+  return out;
+}
+
+export function score(ch, a) {
+  return (ch.baseAbilities[a] || 10) + racialBonuses(ch)[a] + asiBonuses(ch)[a];
+}
+
+export function abilityMod(ch, a) { return mod(score(ch, a)); }
+
+export function profBonus(ch) { return levelEntry(ch).prof; }
+
+export function saveBonus(ch, a) {
+  const proficient = cls(ch).saves.includes(a);
+  return abilityMod(ch, a) + (proficient ? profBonus(ch) : 0);
+}
+
+export function hasFeature(ch, id) {
+  return currentFeatures(ch).some((f) => f.id === id);
+}
+
+/** Niveau de maîtrise d'une compétence : 0 aucun, 1 maîtrise, 2 expertise. */
+export function skillRank(ch, skillId) {
+  if ((ch.expertise || []).includes(skillId)) return 2;
+  if ((ch.skillProfs || []).includes(skillId)) return 1;
+  return 0;
+}
+
+export function skillBonus(ch, skillId) {
+  const skill = DB.skillById[skillId];
+  const rank = skillRank(ch, skillId);
+  let b = abilityMod(ch, skill.ability) + rank * profBonus(ch);
+  // Touche-à-tout (barde niveau 2+) : moitié du bonus de maîtrise sur les compétences non maîtrisées.
+  if (rank === 0 && ch.classId === 'bard' && ch.level >= 2) b += Math.floor(profBonus(ch) / 2);
+  return b;
+}
+
+export function passivePerception(ch) { return 10 + skillBonus(ch, 'perception'); }
+
+export function initiative(ch) { return abilityMod(ch, 'dex') + (ch.initBonus || 0); }
+
+/** Classe d'armure par défaut (sans armure), sauf si le joueur l'a saisie. */
+export function defaultAC(ch) {
+  const dex = abilityMod(ch, 'dex');
+  if (ch.classId === 'barbarian') return 10 + dex + abilityMod(ch, 'con');
+  if (ch.classId === 'monk') return 10 + dex + abilityMod(ch, 'wis');
+  if (ch.subclassId === 'draconic') return 13 + dex;
+  return 10 + dex;
+}
+
+export function armorClass(ch) { return ch.ac ?? defaultAC(ch); }
+
+export function speed(ch) {
+  let s = race(ch)?.speed ?? 30;
+  const cs = levelEntry(ch).cs || {};
+  if (ch.classId === 'monk') s += cs.unarmored_movement || 0;
+  if (ch.classId === 'barbarian' && ch.level >= 5) s += 10;
+  return s + (ch.speedBonus || 0);
+}
+
+/** PV maximum, recalculé si la Constitution change. */
+export function maxHP(ch) {
+  const gains = (ch.hpGains || []).slice(0, ch.level).reduce((a, b) => a + b, 0);
+  let hp = gains + abilityMod(ch, 'con') * ch.level;
+  if (ch.subraceId === 'hill-dwarf') hp += ch.level; // Ténacité naine
+  if (ch.subclassId === 'draconic') hp += ch.level; // Résistance draconique
+  return Math.max(1, hp + (ch.hpBonus || 0));
+}
+
+export function averageHitDie(die) { return Math.floor(die / 2) + 1; }
+
+// --- Sorts ------------------------------------------------------------------------------
+
+export function spellSlots(ch) {
+  return levelEntry(ch).slots || [0, 0, 0, 0, 0, 0, 0, 0, 0];
+}
+
+export function isCaster(ch) { return !!cls(ch).spellAbility; }
+
+export function spellAbility(ch) { return cls(ch).spellAbility; }
+
+export function spellDC(ch) { return 8 + profBonus(ch) + abilityMod(ch, spellAbility(ch)); }
+
+export function spellAttack(ch) { return profBonus(ch) + abilityMod(ch, spellAbility(ch)); }
+
+export function maxSpellLevel(ch) {
+  const s = spellSlots(ch);
+  for (let i = 8; i >= 0; i--) if (s[i] > 0) return i + 1;
+  return 0;
+}
+
+/** Classes qui préparent leurs sorts chaque jour. */
+export const PREPARES = ['cleric', 'druid', 'paladin', 'wizard'];
+
+export function preparedMax(ch) {
+  const m = abilityMod(ch, spellAbility(ch));
+  if (ch.classId === 'paladin') return Math.max(1, m + Math.floor(ch.level / 2));
+  return Math.max(1, m + ch.level);
+}
+
+/** Sorts de la liste de la classe. */
+export function classSpells(ch) {
+  return DB.spells.filter((s) => s.classes.includes(ch.classId));
+}
+
+// --- Capacités et ressources ------------------------------------------------------------
+
+/** Capacités de classe (et de sous-classe) acquises jusqu'au niveau actuel. */
+export function currentFeatures(ch) {
+  const c = cls(ch);
+  const list = [];
+  for (const lv of c.levels.slice(0, ch.level)) {
+    for (const id of lv.features) list.push({ id, level: lv.level, sub: false });
+    if (ch.subclassId) for (const id of lv.subFeatures) list.push({ id, level: lv.level, sub: true });
+  }
+  return list.filter((f) => DB.features[f.id]);
+}
+
+export function raceTraits(ch) {
+  const ids = [...(race(ch)?.traits || []), ...(subrace(ch)?.traits || [])];
+  return ids.filter((id) => DB.traits[id]).map((id) => ({ id, ...DB.traits[id] }));
+}
+
+/**
+ * Ressources limitées de la classe et de la race, avec leur maximum et
+ * le repos qui les recharge ('short' = repos court ou long, 'long' = repos long).
+ */
+export function resources(ch) {
+  const L = ch.level;
+  const cs = levelEntry(ch).cs || {};
+  const cha = abilityMod(ch, 'cha');
+  const r = [];
+  const add = (id, name, max, reset, note) => { if (max > 0) r.push({ id, name, max, reset, note }); };
+  switch (ch.classId) {
+    case 'barbarian':
+      if (cs.rage_count < 100) add('rage', 'Rage', cs.rage_count, 'long', `Bonus aux dégâts : +${cs.rage_damage_bonus}`);
+      break;
+    case 'bard':
+      add('bardic-inspiration', 'Inspiration bardique', Math.max(1, cha), L >= 5 ? 'short' : 'long',
+        `Dé : d${cs.bardic_inspiration_die}`);
+      break;
+    case 'cleric':
+      add('channel-divinity', 'Conduit divin', cs.channel_divinity_charges || 0, 'short');
+      break;
+    case 'druid':
+      if (L >= 2 && L < 20) add('wild-shape', 'Forme sauvage', 2, 'short', `FP max : ${cs.wild_shape_max_cr}`);
+      break;
+    case 'fighter':
+      add('second-wind', 'Second souffle', 1, 'short', `Récupère 1d10 + ${L} PV`);
+      add('action-surge', "Fougue", cs.action_surges || 0, 'short');
+      add('indomitable', 'Inflexible', cs.indomitable_uses || 0, 'long');
+      break;
+    case 'monk':
+      add('ki', 'Points de ki', cs.ki_points || 0, 'short',
+        `Arts martiaux : ${cs.martial_arts?.dice_count}d${cs.martial_arts?.dice_value}`);
+      break;
+    case 'paladin':
+      add('lay-on-hands', 'Imposition des mains (PV)', 5 * L, 'long');
+      add('divine-sense', 'Sens divin', 1 + cha, 'long');
+      if (L >= 3) add('channel-divinity', 'Conduit divin', 1, 'short');
+      break;
+    case 'sorcerer':
+      add('sorcery-points', 'Points de sorcellerie', cs.sorcery_points || 0, 'long');
+      break;
+    case 'wizard':
+      add('arcane-recovery', 'Restauration arcanique', 1, 'long',
+        `Emplacements récupérés : niveaux cumulés ≤ ${cs.arcane_recovery_levels}`);
+      break;
+    default:
+  }
+  if (ch.raceId === 'dragonborn') add('breath-weapon', 'Souffle draconique', 1, 'short');
+  if (ch.raceId === 'half-orc') add('relentless-endurance', 'Endurance implacable', 1, 'long');
+  if (ch.raceId === 'halfling') { /* Chanceux : pas de compteur */ }
+  return r;
+}
+
+export function slotsResetOnShortRest(ch) { return ch.classId === 'warlock'; }
+
+/** Applique un repos court. */
+export function shortRest(ch) {
+  for (const res of resources(ch)) if (res.reset === 'short') ch.used[res.id] = 0;
+  for (const c of ch.counters || []) if (c.reset === 'short') c.used = 0;
+  if (slotsResetOnShortRest(ch)) ch.slotsUsed = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+}
+
+/** Applique un repos long. */
+export function longRest(ch) {
+  ch.used = {};
+  for (const c of ch.counters || []) if (c.reset !== 'none') c.used = 0;
+  ch.slotsUsed = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  ch.hp.current = maxHP(ch);
+  ch.hp.temp = 0;
+  ch.deathSaves = { success: 0, fail: 0 };
+  const regain = Math.max(1, Math.floor(ch.level / 2));
+  ch.hitDiceUsed = Math.max(0, (ch.hitDiceUsed || 0) - regain);
+  if (ch.exhaustion > 0) ch.exhaustion -= 1;
+}
+
+/** Inflige des dégâts (les PV temporaires sont perdus en premier). */
+export function damage(ch, amount) {
+  let left = amount;
+  const fromTemp = Math.min(ch.hp.temp || 0, left);
+  ch.hp.temp = (ch.hp.temp || 0) - fromTemp;
+  left -= fromTemp;
+  ch.hp.current = Math.max(0, ch.hp.current - left);
+}
+
+export function heal(ch, amount) {
+  if (ch.hp.current === 0) ch.deathSaves = { success: 0, fail: 0 };
+  ch.hp.current = Math.min(maxHP(ch), ch.hp.current + amount);
+}
+
+/** Crée un personnage de niveau 1 à partir des choix de l'assistant de création. */
+export function buildCharacter(choices) {
+  const c = DB.classById[choices.classId];
+  const ch = {
+    id: choices.id,
+    ruleset: '2014',
+    name: choices.name,
+    player: choices.player || '',
+    raceId: choices.raceId,
+    subraceId: choices.subraceId || null,
+    classId: choices.classId,
+    subclassId: c.subclassLevel <= 1 ? c.subclass.id : null,
+    backgroundId: choices.backgroundId,
+    alignment: choices.alignment || '',
+    level: 1,
+    baseAbilities: choices.abilities,
+    racialChoice: choices.racialChoice || {},
+    asi: [],
+    skillProfs: [...new Set(choices.skills)],
+    expertise: [],
+    featureChoices: choices.featureChoices || {},
+    hpGains: [c.hitDie],
+    hpBonus: 0,
+    hp: { current: 0, temp: 0 },
+    hitDiceUsed: 0,
+    deathSaves: { success: 0, fail: 0 },
+    slotsUsed: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    used: {},
+    counters: [],
+    conditions: [],
+    exhaustion: 0,
+    spells: { known: [], prepared: [] },
+    ac: null,
+    inventory: choices.inventory || '',
+    money: { pp: 0, gp: choices.gold || 0, sp: 0, cp: 0 },
+    languages: choices.languages || '',
+    otherProfs: choices.otherProfs || '',
+    personality: choices.personality || '',
+    notes: '',
+    history: [],
+    createdAt: new Date().toISOString(),
+  };
+  ch.hp.current = maxHP(ch);
+  return ch;
+}
