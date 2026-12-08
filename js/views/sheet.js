@@ -87,6 +87,11 @@ function tabCombat(ch) {
   const hdLeft = ch.level - (ch.hitDiceUsed || 0);
   const down = ch.hp.current === 0;
   return `
+    ${ch.pendingLevel > ch.level ? `<section class="card pending">
+      <h3>Création en cours</h3>
+      <p>${esc(ch.name)} est au niveau ${ch.level} sur ${ch.pendingLevel} visés.</p>
+      <div class="row two"><a class="button primary" href="#/perso/${ch.id}/niveau">Continuer (niveau ${ch.level + 1})</a>
+        <button data-act="stop-pending">Arrêter ici</button></div></section>` : ''}
     <section class="card hp-card ${down ? 'down' : ''}">
       <div class="hp-main">
         ${heart(ch.hp.current / max, (ch.hp.temp || 0) / max)}
@@ -482,6 +487,10 @@ async function onClick(e, ch, update) {
         ch.ac = Number.isNaN(v) ? null : v;
         R.log(ch, `Classe d'armure : ${ch.ac ?? `sans armure (${R.defaultAC(ch)})`}.`);
       });
+      break;
+    }
+    case 'stop-pending': {
+      update((c) => { delete c.pendingLevel; R.log(c, `Création arrêtée au niveau ${c.level}.`, 'level'); });
       break;
     }
     case 'hitdie': {

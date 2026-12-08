@@ -17,7 +17,7 @@ let drawnStep = -1;
 
 function fresh() {
   return {
-    step: 0, name: '', player: '', alignment: '',
+    step: 0, name: '', player: '', alignment: '', startLevel: 1,
     raceId: null, subraceId: null, racialChoice: [],
     customRace: { name: '', desc: '', speed: 30, size: 'Medium', bonuses: {}, languages: '' },
     customSubrace: { name: '', desc: '', bonuses: {} },
@@ -100,8 +100,12 @@ function stepIdentity() {
       <select name="alignment"><option value="">—</option>
         ${ALIGNMENTS.map((a) => `<option ${a === st.alignment ? 'selected' : ''}>${a}</option>`).join('')}
       </select></label>
-    <p class="hint">Règles : D&amp;D 5e (2014), contenu du SRD 5.1. Le personnage commence au niveau 1 ;
-      tu pourras ensuite le faire monter de niveau depuis sa fiche.</p>`;
+    <label class="field">Niveau de départ
+      <select name="startLevel">${Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}" ${i + 1 === st.startLevel ? 'selected' : ''}>Niveau ${i + 1}</option>`).join('')}</select></label>
+    <p class="hint">Règles : D&amp;D 5e (2014), contenu du SRD 5.1.
+      ${st.startLevel > 1 ? `Le personnage est d'abord créé au niveau 1, puis l'application enchaîne les montées de niveau
+        jusqu'au niveau ${st.startLevel} : à chaque niveau tu choisis les PV, les améliorations, la sous-classe et les options.`
+        : 'Tu pourras ensuite le faire monter de niveau depuis sa fiche.'}</p>`;
 }
 
 function stepRace() {
@@ -304,6 +308,8 @@ function stepSummary() {
   return `<div class="card">
       <h3>${esc(ch.name)}</h3>
       <p>${esc(raceLabel())} · ${esc(nm(c))} niveau 1 · ${esc(bgName())}</p>
+      ${st.startLevel > 1 ? `<p class="hint">Niveau visé : ${st.startLevel}. Après « Créer le personnage », tu passeras par
+        ${st.startLevel - 1} écran${st.startLevel > 2 ? 's' : ''} de montée de niveau.</p>` : ''}
       <p><b>Points de vie :</b> ${hp}</p>
       <p><b>Caractéristiques :</b> ${ABILITIES.map((a) => `${abbr(a)} ${ch.baseAbilities[a] + racialFor(a)}`).join(' · ')}</p>
       <p><b>Compétences maîtrisées :</b> ${esc(skills)}</p>
@@ -467,6 +473,7 @@ function bind(app) {
       return true;
     };
     if (t.name === 'alignment') st.alignment = t.value;
+    if (t.name === 'startLevel') { st.startLevel = Number(t.value); redraw(); }
     else if (t.name === 'subrace') {
       if (t.value.startsWith('lib:')) {
         const item = getItem('subraces', t.value.slice(4));
@@ -551,9 +558,14 @@ function bind(app) {
     const ch = draft();
     logCreation(ch);
     snapshot(ch, 'Création (niveau 1)');
+    const target = st.startLevel;
+    if (target > 1) {
+      ch.pendingLevel = target;
+      log(ch, `Création au niveau ${target} : montées de niveau successives depuis le niveau 1.`, 'level');
+    }
     saveCharacter(ch);
     st = null;
-    toast('Personnage créé !');
-    location.hash = `#/perso/${ch.id}`;
+    toast(target > 1 ? `Personnage créé : passons au niveau 2 (objectif ${target})` : 'Personnage créé !');
+    location.hash = target > 1 ? `#/perso/${ch.id}/niveau` : `#/perso/${ch.id}`;
   });
 }

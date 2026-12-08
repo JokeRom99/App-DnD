@@ -16,6 +16,8 @@ export function renderLevelUp(app, id) {
   const N = ch.level + 1;
   const entry = c.levels[N - 1];
   const prev = c.levels[N - 2];
+  // Création directe à un niveau élevé : on enchaîne les montées de niveau jusqu'à ch.pendingLevel.
+  const target = ch.pendingLevel > ch.level ? Math.min(20, ch.pendingLevel) : 0;
   const getsSubclass = !ch.subclassId && N >= c.subclassLevel;
   let scValue = c.subclass.id;
   // Sous-classe prévue (actuelle, ou celle qui est en train d'être choisie).
@@ -40,9 +42,12 @@ export function renderLevelUp(app, id) {
   app.innerHTML = `
     <header class="topbar">
       <a class="icon-btn" href="#/perso/${id}" aria-label="Annuler">✕</a>
-      <h1>${esc(ch.name)} : niveau ${N}</h1>
+      <div class="title"><h1>${esc(ch.name)} : niveau ${N}</h1>
+        ${target ? `<small>Création · objectif niveau ${target}</small>` : ''}</div>
     </header>
     <main class="page">
+      ${target ? `<p class="hint">Étape ${N - 1} sur ${target - 1}. Tu peux t'arrêter à tout moment avec ✕ :
+        la fiche te proposera de reprendre.</p>` : ''}
       <section class="card">
         <h3>Points de vie</h3>
         <div class="segmented">
@@ -73,8 +78,8 @@ export function renderLevelUp(app, id) {
       </section>
       ${spellNotes.length ? `<section class="card"><h3>Magie</h3><ul>${spellNotes.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
         <p class="hint">Ajoute tes nouveaux sorts dans l'onglet Sorts après la montée de niveau.</p></section>` : ''}
-      <p class="hint">La version actuelle du personnage (niveau ${ch.level}) sera conservée dans l'historique.</p>
-      <button class="primary block" id="confirm">Passer au niveau ${N}</button>
+      ${target ? '' : `<p class="hint">La version actuelle du personnage (niveau ${ch.level}) sera conservée dans l'historique.</p>`}
+      <button class="primary block" id="confirm">${target && N < target ? `Valider le niveau ${N} › niveau ${N + 1}` : `Passer au niveau ${N}`}</button>
     </main>`;
 
   function featuresHtml() {
@@ -133,7 +138,7 @@ export function renderLevelUp(app, id) {
     const missing = newFeatures.find((f) => f.options && !MULTI[f.id] && !st.choices[f.id]);
     if (missing) { toast(`Fais un choix pour « ${missing.name} ».`); return; }
 
-    snapshot(ch, `Avant le passage au niveau ${N}`);
+    if (!target) snapshot(ch, `Avant le passage au niveau ${N}`);
     const before = R.maxHP(ch);
     ch.level = N;
     ch.hpGains = ch.hpGains || [];
@@ -155,8 +160,19 @@ export function renderLevelUp(app, id) {
     }
     if (spellNotes.length) R.log(ch, `Magie : ${spellNotes.join(' ; ')}.`, 'level');
     ch.hp.current = Math.max(0, ch.hp.current + (R.maxHP(ch) - before));
+    if (target && N >= target) {
+      delete ch.pendingLevel;
+      R.log(ch, `Création terminée au niveau ${N}.`, 'level');
+      snapshot(ch, `Création (niveau ${N})`);
+    }
     saveCharacter(ch);
-    toast(`Niveau ${N} atteint !`);
+    if (target && N < target) {
+      toast(`Niveau ${N} validé`);
+      window.scrollTo(0, 0);
+      renderLevelUp(app, id);
+      return;
+    }
+    toast(target ? `Personnage prêt au niveau ${N} !` : `Niveau ${N} atteint !`);
     location.hash = `#/perso/${id}`;
   });
 }
