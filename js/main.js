@@ -7,8 +7,10 @@ import { renderLevelUp } from './views/levelup.js';
 import { renderHistory } from './views/history.js';
 import { renderAbout } from './views/about.js';
 import { renderLibrary } from './views/library.js';
+import { installSprite } from './art.js';
 
 const app = document.getElementById('app');
+installSprite();
 
 async function route() {
   const hash = location.hash.replace(/^#\/?/, '');

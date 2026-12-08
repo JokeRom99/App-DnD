@@ -3,6 +3,7 @@ import { allCharacters, exportPayload, importPayload } from '../store.js';
 import { DB, nm } from '../data.js';
 import { maxHP, race, subrace } from '../rules.js';
 import { esc, download, toast } from '../ui.js';
+import { heart, icon } from '../art.js';
 
 export function renderList(app) {
   const chars = [...allCharacters()].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -17,7 +18,7 @@ export function renderList(app) {
         ${chars.length ? `<ul class="char-list">${chars.map(card).join('')}</ul>`
           : '<p class="empty">Aucun personnage pour l\'instant. Crée ton premier héros !</p>'}
         <a class="button primary block" href="#/nouveau">＋ Créer un personnage</a>
-        <a class="button block" href="#/biblio">📚 Bibliothèque (races, sous-races, sous-classes perso)</a>
+        <a class="button block" href="#/biblio">${icon('i-book')}Bibliothèque (races, sous-races, sous-classes perso)</a>
       </section>
       <section class="card muted">
         <h3>Sauvegarde</h3>
@@ -57,6 +58,6 @@ function card(ch) {
   return `<li><a class="char-card" href="#/perso/${ch.id}">
     <span class="char-name">${esc(ch.name)}</span>
     <span class="char-sub">${esc(nm(r))} · ${esc(nm(c))} niv. ${ch.level}</span>
-    <span class="char-hp">❤ ${ch.hp.current}/${max}</span>
+    <span class="char-hp">${heart(ch.hp.current / max, (ch.hp.temp || 0) / max)}${ch.hp.current}/${max}</span>
   </a></li>`;
 }

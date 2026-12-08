@@ -3,6 +3,7 @@ import { DB, nm, ABILITIES, abbr, abilityName, spellLink } from '../data.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
+import { icon, heart, plate, crest, die, flameSep } from '../art.js';
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
@@ -83,40 +84,41 @@ function rule(title, desc, extra = '') {
 function tabCombat(ch) {
   const max = R.maxHP(ch);
   const c = R.cls(ch);
-  const pct = Math.max(0, Math.min(100, (ch.hp.current / max) * 100));
   const hdLeft = ch.level - (ch.hitDiceUsed || 0);
   const down = ch.hp.current === 0;
   return `
     <section class="card hp-card ${down ? 'down' : ''}">
       <div class="hp-main">
-        <div><span class="label">Points de vie</span>
+        ${heart(ch.hp.current / max, (ch.hp.temp || 0) / max)}
+        <div class="hp-text"><span class="label">Points de vie</span>
           <span class="hp-value"><b>${ch.hp.current}</b> / ${max}</span>
-          ${ch.hp.temp ? `<span class="temp">+${ch.hp.temp} temporaires</span>` : ''}</div>
-        <div class="hp-quick"><button data-act="hp" data-d="-1" aria-label="moins 1">−1</button><button data-act="hp" data-d="1" aria-label="plus 1">+1</button></div>
+          ${ch.hp.temp ? `<span class="temp">+${ch.hp.temp} temporaires</span>` : ''}
+          <div class="hp-quick"><button data-act="hp" data-d="-1" aria-label="moins 1">−1</button><button data-act="hp" data-d="1" aria-label="plus 1">+1</button></div></div>
       </div>
-      <div class="bar"><span style="width:${pct}%"></span></div>
-      <div class="row three">
-        <button class="danger" data-act="damage">Dégâts</button>
-        <button class="good" data-act="heal">Soins</button>
-        <button data-act="temp">PV temp.</button>
+      <div class="row three hp-btns">
+        <button class="danger" data-act="damage">${icon('i-sword')}Dégâts</button>
+        <button class="good" data-act="heal">${icon('i-heal')}Soins</button>
+        <button data-act="temp">${icon('i-shield')}PV temp.</button>
       </div>
       ${down ? `<div class="death">
         <span class="label">Jets contre la mort</span>
         <div>Réussites ${pips('death', 'success', 3, ch.deathSaves.success)}</div>
         <div>Échecs ${pips('death', 'fail', 3, ch.deathSaves.fail)}</div></div>` : ''}
     </section>
-    <section class="stat-grid">
-      <button class="stat" data-act="ac"><span class="label">CA</span><b>${R.armorClass(ch)}</b><small>${ch.ac == null ? 'sans armure' : 'modifier'}</small></button>
-      <div class="stat"><span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
-      <div class="stat"><span class="label">Vitesse</span><b>${R.speed(ch)}</b><small>pieds · ${Math.round(R.speed(ch) * 0.3)} m</small></div>
-      <div class="stat"><span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
-      <div class="stat"><span class="label">Perception passive</span><b>${R.passivePerception(ch)}</b></div>
-      <div class="stat"><span class="label">Dés de vie</span><b>${hdLeft}</b><small>/ ${ch.level} d${c.hitDie}</small></div>
+    <section class="emblems">
+      <button class="tile ca" data-act="ac">${crest()}<span><span class="label">Classe d'armure</span><b>${R.armorClass(ch)}</b><small>${ch.ac == null ? 'sans armure' : 'toucher pour modifier'}</small></span></button>
+      <div class="tile">${plate(11)}${icon('i-hourglass', 'wm tr')}<span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
+      <div class="tile">${plate(23)}${icon('i-wing', 'wm br')}<span class="label">Vitesse</span><b>${R.speed(ch)}</b><small>pieds · ${Math.round(R.speed(ch) * 0.3)} m</small></div>
+      <div class="tile">${plate(37)}${icon('i-laurel', 'wm mid')}<span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
+      <div class="tile">${plate(41)}${icon('i-eye', 'wm tr')}<span class="label">Perception</span><b>${R.passivePerception(ch)}</b><small>passive</small></div>
+      <button class="tile dv" data-act="hitdie" ${hdLeft <= 0 ? 'disabled' : ''} aria-label="Utiliser un dé de vie">${plate(59)}
+        <span class="txt"><span class="label">Dés de vie</span><b>${hdLeft} <i>/ ${ch.level}</i></b><small>d${c.hitDie} · toucher pour utiliser</small></span>
+        <span class="dice ${ch.level > 6 ? 'many' : ''}">${Array.from({ length: ch.level }, (_, i) => die(i, i >= hdLeft)).join('')}</span></button>
     </section>
-    <section class="row two">
-      <button data-act="hitdie" ${hdLeft <= 0 ? 'disabled' : ''}>Utiliser un dé de vie</button>
-      <button data-act="concentration">Test de concentration</button>
+    <section class="row">
+      <button data-act="concentration">${icon('i-flame')}Test de concentration</button>
     </section>
+    ${flameSep()}
     <section class="card">
       <h3>États</h3>
       <div class="chips">${DB.conditions.filter((x) => x.id !== 'exhaustion').map((x) => `<button class="chip ${ch.conditions.includes(x.id) ? 'on' : ''}"
@@ -130,8 +132,8 @@ function tabCombat(ch) {
     </section>
     ${resourceSection(ch, true)}
     <section class="row two rests">
-      <button data-act="short">☕ Repos court</button>
-      <button data-act="long" class="primary">🌙 Repos long</button>
+      <button data-act="short">${icon('i-fire')}Repos court</button>
+      <button data-act="long" class="primary">${icon('i-moon')}Repos long</button>
     </section>`;
 }
 
@@ -197,10 +199,10 @@ function tabSpells(ch) {
   for (const s of known) (groups[s.level] ||= []).push(s);
 
   return `
-    <section class="stat-grid">
-      <div class="stat"><span class="label">Caractéristique</span><b>${abbr(R.spellAbility(ch))}</b></div>
-      <div class="stat"><span class="label">DD des sorts</span><b>${R.spellDC(ch)}</b></div>
-      <div class="stat"><span class="label">Attaque</span><b>${signed(R.spellAttack(ch))}</b></div>
+    <section class="emblems spell-emblems">
+      <div class="tile">${plate(71)}${icon('i-quill', 'wm br')}<span class="label">Caractéristique</span><b>${abbr(R.spellAbility(ch))}</b></div>
+      <div class="tile">${plate(83)}${icon('i-shield', 'wm br')}<span class="label">DD des sorts</span><b>${R.spellDC(ch)}</b></div>
+      <div class="tile">${plate(97)}${icon('i-fire', 'wm br')}<span class="label">Attaque</span><b>${signed(R.spellAttack(ch))}</b></div>
     </section>
     <section class="card">
       <h3>Emplacements de sorts</h3>

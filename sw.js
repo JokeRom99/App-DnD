@@ -1,6 +1,6 @@
 // Service worker : met l'application en cache pour qu'elle fonctionne sans connexion.
 // Change VERSION à chaque mise à jour pour que les téléphones récupèrent les nouveaux fichiers.
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.3.0';
 const CACHE = `dnd-companion-${VERSION}`;
 const FILES = [
   './',
@@ -19,6 +19,12 @@ const FILES = [
   'js/views/history.js',
   'js/views/about.js',
   'js/views/library.js',
+  'js/art.js',
+  'fonts/cinzel-latin-700-normal.woff2',
+  'fonts/cinzel-decorative-latin-700-normal.woff2',
+  'fonts/alegreya-latin-400-normal.woff2',
+  'fonts/alegreya-latin-700-normal.woff2',
+  'fonts/alegreya-latin-400-italic.woff2',
   'js/library.js',
   'js/importer.js',
   'js/subclassPicker.js',
