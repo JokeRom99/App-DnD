@@ -4,9 +4,47 @@ import { DB, ABILITIES } from './data.js';
 export const mod = (score) => Math.floor((score - 10) / 2);
 
 export function cls(ch) { return DB.classById[ch.classId]; }
-export function race(ch) { return DB.raceById[ch.raceId]; }
-export function subrace(ch) { return race(ch)?.subraces.find((s) => s.id === ch.subraceId) || null; }
-export function background(ch) { return DB.backgroundById[ch.backgroundId] || null; }
+/** Race du personnage (y compris une race personnalisée). */
+export function race(ch) {
+  if (ch.raceId === 'custom') return customRaceObject(ch.customRace || {});
+  return DB.raceById[ch.raceId];
+}
+
+export function customRaceObject(cr) {
+  const name = cr.name || 'Race personnalisée';
+  return {
+    id: 'custom', en: name, fr: name, custom: true,
+    speed: cr.speed || 30, size: cr.size || 'Medium', bonuses: cr.bonuses || {},
+    languages: cr.languages ? [cr.languages] : [], traits: [], subraces: [], desc: cr.desc || '',
+  };
+}
+
+/** Sous-race (du SRD ou personnalisée). */
+export function subrace(ch) {
+  if (ch.subraceId === 'custom') {
+    const cs = ch.customSubrace || {};
+    const name = cs.name || 'Sous-race personnalisée';
+    return { id: 'custom', en: name, fr: name, custom: true, bonuses: cs.bonuses || {}, traits: [], desc: cs.desc || '' };
+  }
+  return race(ch)?.subraces.find((s) => s.id === ch.subraceId) || null;
+}
+
+/** Historique (du SRD ou personnalisé). */
+export function background(ch) {
+  if (ch.backgroundId === 'custom') {
+    const cb = ch.customBackground || {};
+    const name = cb.name || 'Historique personnalisé';
+    return { id: 'custom', en: name, fr: name, custom: true, skills: cb.skills || [],
+      feature: { name: 'Description', desc: cb.desc ? cb.desc.split('\n') : [] } };
+  }
+  return DB.backgroundById[ch.backgroundId] || null;
+}
+
+/** Ajoute une ligne au journal de suivi du personnage. */
+export function log(ch, text, kind = 'edit') {
+  ch.log = ch.log || [];
+  ch.log.push({ date: new Date().toISOString(), level: ch.level, kind, text });
+}
 export function levelEntry(ch, level = ch.level) { return cls(ch).levels[level - 1]; }
 
 /** Bonus raciaux de caractéristiques (race + sous-race + choix du demi-elfe). */
@@ -144,7 +182,12 @@ export function currentFeatures(ch) {
 
 export function raceTraits(ch) {
   const ids = [...(race(ch)?.traits || []), ...(subrace(ch)?.traits || [])];
-  return ids.filter((id) => DB.traits[id]).map((id) => ({ id, ...DB.traits[id] }));
+  const list = ids.filter((id) => DB.traits[id]).map((id) => ({ id, ...DB.traits[id] }));
+  const r = race(ch);
+  const sr = subrace(ch);
+  if (r?.custom && r.desc) list.unshift({ id: 'custom-race', en: r.fr, desc: r.desc.split('\n') });
+  if (sr?.custom && sr.desc) list.push({ id: 'custom-subrace', en: sr.fr, desc: sr.desc.split('\n') });
+  return list;
 }
 
 /**
@@ -246,6 +289,9 @@ export function buildCharacter(choices) {
     player: choices.player || '',
     raceId: choices.raceId,
     subraceId: choices.subraceId || null,
+    customRace: choices.customRace || null,
+    customSubrace: choices.customSubrace || null,
+    customBackground: choices.customBackground || null,
     classId: choices.classId,
     subclassId: c.subclassLevel <= 1 ? c.subclass.id : null,
     backgroundId: choices.backgroundId,
@@ -276,6 +322,7 @@ export function buildCharacter(choices) {
     personality: choices.personality || '',
     notes: '',
     history: [],
+    log: [],
     createdAt: new Date().toISOString(),
   };
   ch.hp.current = maxHP(ch);

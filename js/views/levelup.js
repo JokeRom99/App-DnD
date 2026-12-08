@@ -131,6 +131,15 @@ export function renderLevelUp(app, id) {
       ch.notes = `${ch.notes ? `${ch.notes}\n` : ''}Don (niveau ${N}) : ${st.feat.trim()}`;
     }
     ch.featureChoices = { ...(ch.featureChoices || {}), ...st.choices };
+    R.log(ch, `Passage au niveau ${N} : +${gain + con} PV max (${st.hpMode === 'avg' ? 'moyenne' : `d${c.hitDie} = ${gain}`}, Con ${signed(con)}).`, 'level');
+    if (changes) R.log(ch, `Amélioration de caractéristiques : ${Object.entries(changes).map(([a, v]) => `${abilityName(a)} +${v} (→ ${R.score(ch, a)})`).join(', ')}.`, 'level');
+    if (entry.asi && st.asiMode === 'feat') R.log(ch, `Don : ${st.feat.trim()}.`, 'level');
+    if (getsSubclass) R.log(ch, `${c.subclass.flavor || 'Sous-classe'} : ${nm(c.subclass)}.`, 'level');
+    if (newFeatures.length) R.log(ch, `Nouvelles capacités : ${newFeatures.map((f) => DB.features[f.id].en).join(', ')}.`, 'level');
+    for (const [f, o] of Object.entries(st.choices)) {
+      R.log(ch, `${DB.features[f].en} : ${[o].flat().map((x) => DB.features[x]?.en || x).join(', ')}.`, 'level');
+    }
+    if (spellNotes.length) R.log(ch, `Magie : ${spellNotes.join(' ; ')}.`, 'level');
     ch.hp.current = Math.max(0, ch.hp.current + (R.maxHP(ch) - before));
     saveCharacter(ch);
     toast(`Niveau ${N} atteint !`);

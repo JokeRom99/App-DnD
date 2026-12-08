@@ -1,6 +1,6 @@
 // Assistant de création de personnage (niveau 1), étape par étape.
 import { DB, nm, ABILITIES, abbr, abilityName } from '../data.js';
-import { buildCharacter, mod } from '../rules.js';
+import { buildCharacter, mod, customRaceObject, log } from '../rules.js';
 import { newId, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
 
@@ -11,13 +11,16 @@ const ALIGNMENTS = ['Loyal bon', 'Neutre bon', 'Chaotique bon', 'Loyal neutre', 
   'Chaotique neutre', 'Loyal mauvais', 'Neutre mauvais', 'Chaotique mauvais'];
 
 let st;
+let drawnStep = -1;
 
 function fresh() {
   return {
     step: 0, name: '', player: '', alignment: '',
     raceId: null, subraceId: null, racialChoice: [],
-    backgroundId: null, customBg: { name: '', skills: [] },
-    classId: null, classSkills: [], extraSkills: [], featureChoices: {}, otherProfs: '',
+    customRace: { name: '', desc: '', speed: 30, size: 'Medium', bonuses: {}, languages: '' },
+    customSubrace: { name: '', desc: '', bonuses: {} },
+    backgroundId: null, customBg: { name: '', skills: [], desc: '' },
+    classId: null, classSkills: [], extraSkills: [], featureChoices: {}, otherProfs: '', equip: {},
     method: 'standard',
     standard: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
     points: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
@@ -27,10 +30,13 @@ function fresh() {
 
 export function renderCreate(app) {
   if (!st) st = fresh();
+  drawnStep = -1;
   draw(app);
 }
 
 function draw(app) {
+  const sameStep = drawnStep === st.step;
+  const y = window.scrollY;
   app.innerHTML = `
     <header class="topbar">
       <a class="icon-btn" href="#/" aria-label="Annuler">✕</a>
@@ -44,7 +50,40 @@ function draw(app) {
         : '<button id="finish" class="primary">Créer le personnage</button>'}
     </footer>`;
   bind(app);
-  app.querySelector('.steps .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  const steps = app.querySelector('.steps');
+  const on = steps.querySelector('.on');
+  steps.scrollLeft = on.offsetLeft - (steps.clientWidth - on.offsetWidth) / 2;
+  // Même étape : on reste au même endroit de la page. Nouvelle étape : retour en haut.
+  window.scrollTo(0, sameStep ? y : 0);
+  drawnStep = st.step;
+}
+
+// --- Aides de données ----------------------------------------------------------------------
+
+function raceObj() {
+  if (st.raceId === 'custom') return customRaceObject(st.customRace);
+  return DB.raceById[st.raceId] || null;
+}
+
+function subObj() {
+  if (st.subraceId === 'custom') return { custom: true, bonuses: st.customSubrace.bonuses, traits: [] };
+  return raceObj()?.subraces.find((s) => s.id === st.subraceId) || null;
+}
+
+/** Découpe « (a) ... or (b) ... » en options. */
+export function parseEquipment(desc) {
+  const parts = desc.split(/\(([a-z])\)\s*/);
+  if (parts.length < 3) return null;
+  const opts = [];
+  for (let i = 1; i < parts.length; i += 2) {
+    opts.push({ key: parts[i], text: parts[i + 1].replace(/,?\s*(or|and)?\s*$/i, '').trim() });
+  }
+  return opts;
+}
+
+function bonusInputs(name, bonuses) {
+  return `<div class="base-grid">${ABILITIES.map((a) => `<label>${abbr(a)}
+    <input type="number" inputmode="numeric" min="-4" max="4" name="${name}" data-ab="${a}" value="${bonuses[a] || 0}"></label>`).join('')}</div>`;
 }
 
 // --- Étapes ------------------------------------------------------------------------------
@@ -64,20 +103,53 @@ function stepIdentity() {
 }
 
 function stepRace() {
-  const r = DB.raceById[st.raceId];
-  let detail = '';
-  if (r) {
-    const sub = r.subraces.find((s) => s.id === st.subraceId);
-    const bonus = { ...r.bonuses };
-    if (sub) for (const [a, v] of Object.entries(sub.bonuses)) bonus[a] = (bonus[a] || 0) + v;
-    detail = `<div class="card detail">
-      <h3>${esc(nm(r))}${sub ? ` — ${esc(nm(sub))}` : ''}</h3>
-      <p><b>Caractéristiques :</b> ${Object.entries(bonus).map(([a, v]) => `${abbr(a)} ${signed(v)}`).join(', ')}
+  const grid = `<p>Choisis la race de ton personnage :</p>
+    <div class="pick-grid">${DB.races.map((x) => `<button class="pick ${x.id === st.raceId ? 'on' : ''}" data-race="${x.id}">${esc(nm(x))}</button>`).join('')}
+      <button class="pick ${st.raceId === 'custom' ? 'on' : ''}" data-race="custom">Personnalisée…</button></div>`;
+  if (st.raceId === 'custom') {
+    const cr = st.customRace;
+    return `${grid}<div class="card detail">
+      <h3>Race personnalisée</h3>
+      <p class="hint">Pour une race de tes livres ou de ton univers.</p>
+      <label class="field">Nom de la race <input name="cr-name" value="${esc(cr.name)}" placeholder="Ex. : Goliath"></label>
+      <fieldset><legend>Bonus de caractéristiques</legend>${bonusInputs('crb', cr.bonuses)}</fieldset>
+      <div class="row two">
+        <label class="field">Vitesse (pieds) <input type="number" inputmode="numeric" name="cr-speed" value="${cr.speed}"></label>
+        <label class="field">Taille <select name="cr-size">
+          <option value="Medium" ${cr.size === 'Medium' ? 'selected' : ''}>Moyenne</option>
+          <option value="Small" ${cr.size === 'Small' ? 'selected' : ''}>Petite</option></select></label>
+      </div>
+      <label class="field">Langues <input name="cr-lang" value="${esc(cr.languages)}" placeholder="Ex. : commun, géant"></label>
+      <label class="field">Description et traits raciaux
+        <textarea name="cr-desc" rows="6" placeholder="Ex. : Vision dans le noir (18 m). Endurance de la pierre : …">${esc(cr.desc)}</textarea></label>
+    </div>`;
+  }
+  const r = raceObj();
+  if (!r) return grid;
+  const sub = subObj();
+  const bonus = { ...r.bonuses };
+  if (sub) for (const [a, v] of Object.entries(sub.bonuses)) bonus[a] = (bonus[a] || 0) + Number(v || 0);
+  const bonusText = Object.entries(bonus).filter(([, v]) => v).map(([a, v]) => `${abbr(a)} ${signed(v)}`).join(', ') || '—';
+  return `${grid}<div class="card detail">
+      <h3>${esc(nm(r))}</h3>
+      <p><b>Caractéristiques :</b> ${bonusText}
         ${r.bonusChoice ? ` + ${r.bonusChoice.amount} à ${r.bonusChoice.choose} caractéristiques au choix` : ''}</p>
       <p><b>Vitesse :</b> ${r.speed} pieds (${Math.round(r.speed * 0.3)} m) · <b>Taille :</b> ${r.size === 'Small' ? 'Petite' : 'Moyenne'}</p>
       <p><b>Langues :</b> ${esc(r.languages.join(', '))}</p>
-      ${r.subraces.length ? `<label class="field">Sous-race
-        <select name="subrace">${r.subraces.map((s) => `<option value="${s.id}" ${s.id === st.subraceId ? 'selected' : ''}>${esc(nm(s))}</option>`).join('')}</select></label>` : ''}
+      <label class="field">Sous-race
+        <select name="subrace">
+          ${r.subraces.length ? '' : `<option value="" ${!st.subraceId ? 'selected' : ''}>Aucune</option>`}
+          ${r.subraces.map((s) => `<option value="${s.id}" ${s.id === st.subraceId ? 'selected' : ''}>${esc(nm(s))}</option>`).join('')}
+          <option value="custom" ${st.subraceId === 'custom' ? 'selected' : ''}>Personnalisée…</option>
+        </select></label>
+      ${st.subraceId === 'custom' ? `<div class="sub-custom">
+        <p class="hint">Le SRD ne contient qu'une sous-race par race. Saisis ici celle de tes livres
+          (ex. : nain des montagnes, gnome des forêts, elfe des bois…).</p>
+        <label class="field">Nom de la sous-race <input name="cs-name" value="${esc(st.customSubrace.name)}" placeholder="Ex. : Nain des montagnes"></label>
+        <fieldset><legend>Bonus de la sous-race (en plus de ceux de la race)</legend>${bonusInputs('csb', st.customSubrace.bonuses)}</fieldset>
+        <label class="field">Description et traits
+          <textarea name="cs-desc" rows="5">${esc(st.customSubrace.desc)}</textarea></label>
+      </div>` : ''}
       ${r.bonusChoice ? `<fieldset><legend>Choisis ${r.bonusChoice.choose} caractéristiques (+1)</legend>
         <div class="chips">${r.bonusChoice.from.map((a) => `<label class="chip"><input type="checkbox" name="racial" value="${a}"
           ${st.racialChoice.includes(a) ? 'checked' : ''}> ${abilityName(a)}</label>`).join('')}</div></fieldset>` : ''}
@@ -85,10 +157,6 @@ function stepRace() {
       ${[...r.traits, ...(sub?.traits || [])].map((t) => details(DB.traits[t].en, DB.traits[t].desc)).join('')}
       ${details('Âge, alignement, taille', [r.info.age, r.info.alignment, r.info.size_description])}
     </div>`;
-  }
-  return `<p>Choisis la race de ton personnage :</p>
-    <div class="pick-grid">${DB.races.map((x) => `<button class="pick ${x.id === st.raceId ? 'on' : ''}" data-race="${x.id}">${esc(nm(x))}</button>`).join('')}</div>
-    ${detail}`;
 }
 
 function stepBackground() {
@@ -106,9 +174,11 @@ function stepBackground() {
     detail = `<div class="card detail">
       <h3>Historique personnalisé</h3>
       <p class="hint">Le SRD ne contient qu'un historique (Acolyte). Pour un autre historique de tes livres,
-        indique son nom et ses deux compétences.</p>
+        indique son nom, ses deux compétences et sa description.</p>
       <label class="field">Nom de l'historique <input name="bgname" value="${esc(st.customBg.name)}" placeholder="Ex. : Soldat"></label>
       <fieldset><legend>2 compétences</legend>${skillChips('bgskill', st.customBg.skills, DB.skills.map((s) => s.id))}</fieldset>
+      <label class="field">Description, aptitude, équipement
+        <textarea name="bgdesc" rows="6" placeholder="Ex. : Grade militaire : …">${esc(st.customBg.desc)}</textarea></label>
     </div>`;
   }
   return `<p>Choisis l'historique (le passé) de ton personnage :</p>
@@ -123,13 +193,17 @@ function bgSkills() {
   return DB.backgroundById[st.backgroundId]?.skills || [];
 }
 
+function equipmentChoices(c) {
+  return c.equipmentOptions.map((desc, i) => ({ i, desc, opts: parseEquipment(desc) }));
+}
+
 function stepClass() {
   const c = DB.classById[st.classId];
   let detail = '';
   if (c) {
     const lv1 = c.levels[0];
     const taken = bgSkills();
-    const r = DB.raceById[st.raceId];
+    const r = raceObj();
     const optionFeatures = lv1.features.filter((f) => DB.features[f]?.options);
     detail = `<div class="card detail">
       <h3>${esc(nm(c))}</h3>
@@ -148,6 +222,14 @@ function stepClass() {
         </select></label>`).join('')}
       ${c.otherChoices.length ? `<label class="field">${esc(c.otherChoices.join(' ; '))}
         <input name="otherprofs" value="${esc(st.otherProfs)}" placeholder="À noter librement"></label>` : ''}
+      <fieldset><legend>Équipement de départ</legend>
+        ${c.equipment.length ? `<p class="hint">Tu reçois : ${esc(c.equipment.join(', '))}</p>` : ''}
+        ${equipmentChoices(c).map(({ i, desc, opts }) => (opts ? `<div class="equip-choice">
+          ${opts.map((o) => `<label class="radio"><input type="radio" name="equip-${i}" data-equip="${i}" value="${o.key}"
+            ${(st.equip[i] || 'a') === o.key ? 'checked' : ''}> <b>(${o.key})</b> ${esc(o.text)}</label>`).join('')}
+        </div>` : `<p class="hint">${esc(desc)}</p>`)).join('')}
+        <p class="hint">Tu pourras préciser l'équipement (quelle arme, etc.) au résumé ou dans l'onglet Notes.</p>
+      </fieldset>
       <h4>Capacités de niveau 1</h4>
       ${lv1.features.map((f) => details(DB.features[f].en, DB.features[f].desc)).join('')}
       ${c.subclassLevel <= 1 ? details(`${c.subclass.flavor} : ${nm(c.subclass)}`, c.subclass.desc) : ''}
@@ -159,9 +241,9 @@ function stepClass() {
 }
 
 function racialFor(a) {
-  const r = DB.raceById[st.raceId];
-  const sub = r?.subraces.find((s) => s.id === st.subraceId);
-  return (r?.bonuses[a] || 0) + (sub?.bonuses[a] || 0) + (st.racialChoice.includes(a) ? 1 : 0);
+  const r = raceObj();
+  const sub = subObj();
+  return Number(r?.bonuses[a] || 0) + Number(sub?.bonuses[a] || 0) + (st.racialChoice.includes(a) ? 1 : 0);
 }
 
 function baseScores() {
@@ -216,14 +298,13 @@ function stepSummary() {
   const skills = ch.skillProfs.map((s) => nm(DB.skillById[s])).sort().join(', ');
   return `<div class="card">
       <h3>${esc(ch.name)}</h3>
-      <p>${esc(nm(DB.raceById[ch.raceId]))} · ${esc(nm(c))} niveau 1 · ${esc(bgName())}</p>
+      <p>${esc(raceLabel())} · ${esc(nm(c))} niveau 1 · ${esc(bgName())}</p>
       <p><b>Points de vie :</b> ${hp}</p>
       <p><b>Caractéristiques :</b> ${ABILITIES.map((a) => `${abbr(a)} ${ch.baseAbilities[a] + racialFor(a)}`).join(' · ')}</p>
       <p><b>Compétences maîtrisées :</b> ${esc(skills)}</p>
     </div>
     <label class="field">Équipement de départ (modifiable)
-      <textarea name="inventory" rows="6">${esc(st.inventory ?? defaultInventory())}</textarea></label>
-    <p class="hint">Options d'équipement de la classe : ${esc(c.equipmentOptions.join(' ; ') || '—')}</p>`;
+      <textarea name="inventory" rows="8">${esc(st.inventory ?? defaultInventory())}</textarea></label>`;
 }
 
 // --- Aides ---------------------------------------------------------------------------
@@ -241,35 +322,54 @@ function skillChips(name, selected, from, disabled = []) {
   }).join('')}</div>`;
 }
 
+function raceLabel() {
+  const r = raceObj();
+  if (st.subraceId === 'custom') return `${nm(r)} (${st.customSubrace.name})`;
+  const sub = subObj();
+  return sub ? nm(sub) : nm(r);
+}
+
 function bgName() {
   if (st.backgroundId === 'custom') return st.customBg.name || 'Historique personnalisé';
   return nm(DB.backgroundById[st.backgroundId]);
 }
 
+function chosenEquipment() {
+  const c = DB.classById[st.classId];
+  const out = [];
+  for (const { i, desc, opts } of equipmentChoices(c)) {
+    if (!opts) { out.push(desc); continue; }
+    const key = st.equip[i] || 'a';
+    out.push((opts.find((o) => o.key === key) || opts[0]).text);
+  }
+  return out;
+}
+
 function defaultInventory() {
   const c = DB.classById[st.classId];
   const b = DB.backgroundById[st.backgroundId];
-  return [...c.equipment, ...(b ? b.equipment : [])].join('\n');
+  return [...c.equipment, ...chosenEquipment(), ...(b ? b.equipment : [])].join('\n');
 }
 
 function draft() {
-  const c = DB.classById[st.classId];
   const bg = DB.backgroundById[st.backgroundId];
   const racialChoice = Object.fromEntries(st.racialChoice.map((a) => [a, 1]));
-  const r = DB.raceById[st.raceId];
-  const extraProfs = [st.otherProfs, st.backgroundId === 'custom' && st.customBg.name ? `Historique : ${st.customBg.name}` : '']
-    .filter(Boolean).join('\n');
+  const r = raceObj();
+  const clean = (o) => Object.fromEntries(Object.entries(o).map(([a, v]) => [a, Number(v) || 0]).filter(([, v]) => v));
   return buildCharacter({
     id: newId(), name: st.name.trim(), player: st.player.trim(), alignment: st.alignment,
     raceId: st.raceId, subraceId: st.subraceId, classId: st.classId,
-    backgroundId: st.backgroundId === 'custom' ? null : st.backgroundId,
+    customRace: st.raceId === 'custom' ? { ...st.customRace, name: st.customRace.name.trim(), bonuses: clean(st.customRace.bonuses) } : null,
+    customSubrace: st.subraceId === 'custom' ? { ...st.customSubrace, name: st.customSubrace.name.trim(), bonuses: clean(st.customSubrace.bonuses) } : null,
+    backgroundId: st.backgroundId,
+    customBackground: st.backgroundId === 'custom' ? { ...st.customBg, name: st.customBg.name.trim() } : null,
     abilities: baseScores(), racialChoice,
     skills: [...bgSkills(), ...st.classSkills, ...st.extraSkills],
     featureChoices: { ...st.featureChoices },
     inventory: st.inventory ?? defaultInventory(),
     gold: bg ? 15 : 0,
     languages: r.languages.join(', ') + (bg?.languages ? ` (+${bg.languages} au choix)` : ''),
-    otherProfs: extraProfs,
+    otherProfs: st.otherProfs,
   });
 }
 
@@ -279,19 +379,22 @@ function validate() {
   switch (st.step) {
     case 0: return st.name.trim() ? null : 'Donne un nom à ton personnage.';
     case 1: {
-      const r = DB.raceById[st.raceId];
+      const r = raceObj();
       if (!r) return 'Choisis une race.';
+      if (st.raceId === 'custom' && !st.customRace.name.trim()) return 'Donne un nom à ta race personnalisée.';
+      if (st.subraceId === 'custom' && !st.customSubrace.name.trim()) return 'Donne un nom à ta sous-race.';
       if (r.bonusChoice && st.racialChoice.length !== r.bonusChoice.choose) return `Choisis ${r.bonusChoice.choose} caractéristiques.`;
       return null;
     }
     case 2:
       if (!st.backgroundId) return 'Choisis un historique.';
+      if (st.backgroundId === 'custom' && !st.customBg.name.trim()) return 'Donne un nom à ton historique.';
       if (st.backgroundId === 'custom' && st.customBg.skills.length !== 2) return 'Choisis 2 compétences pour l\'historique.';
       return null;
     case 3: {
       if (!c) return 'Choisis une classe.';
       if (st.classSkills.length !== c.skillChoice.choose) return `Choisis ${c.skillChoice.choose} compétences de classe.`;
-      const r = DB.raceById[st.raceId];
+      const r = raceObj();
       if (r.extraSkills && st.extraSkills.length !== r.extraSkills) return `Choisis ${r.extraSkills} compétences (Polyvalence).`;
       const missing = c.levels[0].features.find((f) => DB.features[f]?.options && !st.featureChoices[f]);
       if (missing) return `Choisis une option pour « ${DB.features[missing].en} ».`;
@@ -306,6 +409,23 @@ function validate() {
   }
 }
 
+/** Journal : résumé des choix faits à la création. */
+function logCreation(ch) {
+  const c = DB.classById[ch.classId];
+  const lines = [
+    `Création : ${raceLabel()}, ${nm(c)} niveau 1, historique ${bgName()}.`,
+    `Caractéristiques de base (${{ standard: 'tableau standard', points: 'achat de points', manual: 'saisie' }[st.method]}) : `
+      + ABILITIES.map((a) => `${abbr(a)} ${ch.baseAbilities[a]}`).join(', ')
+      + ` ; bonus raciaux : ${ABILITIES.filter((a) => racialFor(a)).map((a) => `${abbr(a)} ${signed(racialFor(a))}`).join(', ') || 'aucun'}.`,
+    `Compétences : ${ch.skillProfs.map((s) => nm(DB.skillById[s])).join(', ')}.`,
+  ];
+  for (const [f, o] of Object.entries(ch.featureChoices)) lines.push(`${DB.features[f]?.en} : ${DB.features[o]?.en || o}.`);
+  if (c.subclassLevel <= 1) lines.push(`${c.subclass.flavor} : ${nm(c.subclass)}.`);
+  lines.push(`Équipement choisi : ${chosenEquipment().join(' ; ') || '—'}.`);
+  lines.push(`Points de vie : ${ch.hp.current}.`);
+  for (const l of lines) log(ch, l, 'level');
+}
+
 function bind(app) {
   const redraw = () => draw(app);
   const step = app.querySelector('#step');
@@ -315,9 +435,18 @@ function bind(app) {
     if (t.name === 'name') st.name = t.value;
     if (t.name === 'player') st.player = t.value;
     if (t.name === 'bgname') st.customBg.name = t.value;
+    if (t.name === 'bgdesc') st.customBg.desc = t.value;
     if (t.name === 'otherprofs') st.otherProfs = t.value;
     if (t.name === 'inventory') st.inventory = t.value;
     if (t.name === 'man') { st.manual[t.dataset.ab] = parseInt(t.value, 10) || 0; }
+    if (t.name === 'cr-name') st.customRace.name = t.value;
+    if (t.name === 'cr-desc') st.customRace.desc = t.value;
+    if (t.name === 'cr-lang') st.customRace.languages = t.value;
+    if (t.name === 'cr-speed') st.customRace.speed = parseInt(t.value, 10) || 30;
+    if (t.name === 'cs-name') st.customSubrace.name = t.value;
+    if (t.name === 'cs-desc') st.customSubrace.desc = t.value;
+    if (t.name === 'crb') st.customRace.bonuses[t.dataset.ab] = parseInt(t.value, 10) || 0;
+    if (t.name === 'csb') st.customSubrace.bonuses[t.dataset.ab] = parseInt(t.value, 10) || 0;
   });
 
   step.addEventListener('change', (e) => {
@@ -332,12 +461,15 @@ function bind(app) {
       return true;
     };
     if (t.name === 'alignment') st.alignment = t.value;
-    else if (t.name === 'subrace') { st.subraceId = t.value; redraw(); }
-    else if (t.name === 'racial') toggle(st.racialChoice, DB.raceById[st.raceId].bonusChoice.choose);
+    else if (t.name === 'subrace') { st.subraceId = t.value || null; redraw(); }
+    else if (t.name === 'cr-size') st.customRace.size = t.value;
+    else if (t.name === 'crb' || t.name === 'csb') redraw();
+    else if (t.name === 'racial') toggle(st.racialChoice, raceObj().bonusChoice.choose);
     else if (t.name === 'bgskill') toggle(st.customBg.skills, 2);
     else if (t.name === 'classskill') { if (toggle(st.classSkills, DB.classById[st.classId].skillChoice.choose)) redraw(); }
-    else if (t.name === 'extraskill') toggle(st.extraSkills, DB.raceById[st.raceId].extraSkills);
+    else if (t.name === 'extraskill') toggle(st.extraSkills, raceObj().extraSkills);
     else if (t.name === 'fopt') st.featureChoices[t.dataset.feature] = t.value;
+    else if (t.dataset.equip) { st.equip[t.dataset.equip] = t.value; st.inventory = undefined; }
     else if (t.name === 'method') { st.method = t.value; redraw(); }
     else if (t.name === 'std') { st.standard[t.dataset.ab] = t.value ? Number(t.value) : null; redraw(); }
     else if (t.name === 'man') redraw();
@@ -349,7 +481,7 @@ function bind(app) {
     if (b.dataset.race) {
       if (st.raceId !== b.dataset.race) {
         st.raceId = b.dataset.race;
-        st.subraceId = DB.raceById[st.raceId].subraces[0]?.id || null;
+        st.subraceId = st.raceId === 'custom' ? null : DB.raceById[st.raceId].subraces[0]?.id || null;
         st.racialChoice = [];
         st.extraSkills = [];
       }
@@ -357,6 +489,7 @@ function bind(app) {
     } else if (b.dataset.bg) {
       st.backgroundId = b.dataset.bg;
       st.classSkills = st.classSkills.filter((s) => !bgSkills().includes(s));
+      st.inventory = undefined;
       redraw();
     } else if (b.dataset.class) {
       if (st.classId !== b.dataset.class) {
@@ -364,6 +497,7 @@ function bind(app) {
         st.classSkills = [];
         st.featureChoices = {};
         st.otherProfs = '';
+        st.equip = {};
         st.inventory = undefined;
       }
       redraw();
@@ -387,6 +521,7 @@ function bind(app) {
   });
   app.querySelector('#finish')?.addEventListener('click', () => {
     const ch = draft();
+    logCreation(ch);
     snapshot(ch, 'Création (niveau 1)');
     saveCharacter(ch);
     st = null;
@@ -394,4 +529,3 @@ function bind(app) {
     location.hash = `#/perso/${ch.id}`;
   });
 }
-

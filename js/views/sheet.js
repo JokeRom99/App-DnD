@@ -5,7 +5,7 @@ import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, 
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
 
 const TABS = [
-  ['combat', 'Combat'], ['carac', 'Caracs'], ['sorts', 'Sorts'], ['capacites', 'Capacités'], ['notes', 'Notes'],
+  ['combat', 'Combat'], ['carac', 'Caracs'], ['sorts', 'Sorts'], ['capacites', 'Capacités'], ['notes', 'Notes'], ['suivi', 'Suivi'],
 ];
 const LEVEL_NAMES = ['Tours de magie', 'Niveau 1', 'Niveau 2', 'Niveau 3', 'Niveau 4', 'Niveau 5', 'Niveau 6', 'Niveau 7', 'Niveau 8', 'Niveau 9'];
 
@@ -21,14 +21,14 @@ export function renderSheet(app, id, tab = 'combat') {
     <header class="topbar">
       <a class="icon-btn" href="#/" aria-label="Retour à la liste">‹</a>
       <div class="title"><h1>${esc(ch.name)}</h1>
-        <small>${esc(nm(R.race(ch)))} · ${esc(nm(c))} niv. ${ch.level}${ch.subclassId ? ` · ${esc(nm(c.subclass))}` : ''}</small></div>
+        <small>${esc(nm(R.subrace(ch)) || nm(R.race(ch)))} · ${esc(nm(c))} niv. ${ch.level}${ch.subclassId ? ` · ${esc(nm(c.subclass))}` : ''}</small></div>
       <button class="icon-btn" id="menu" aria-label="Menu">⋮</button>
     </header>
     <nav class="tabs">${tabs.map(([t, l]) => `<a href="#/perso/${ch.id}/${t}" class="${t === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
     <main class="page sheet" id="tab"></main>`;
 
   const main = app.querySelector('#tab');
-  const views = { combat: tabCombat, carac: tabAbilities, sorts: tabSpells, capacites: tabFeatures, notes: tabNotes };
+  const views = { combat: tabCombat, carac: tabAbilities, sorts: tabSpells, capacites: tabFeatures, notes: tabNotes, suivi: tabLog };
 
   const draw = () => {
     const y = window.scrollY;
@@ -53,6 +53,7 @@ function migrate(ch) {
   ch.slotsUsed ||= [0, 0, 0, 0, 0, 0, 0, 0, 0];
   ch.deathSaves ||= { success: 0, fail: 0 };
   ch.money ||= { pp: 0, gp: 0, sp: 0, cp: 0 };
+  ch.log ||= [];
 }
 
 // --- Composants ---------------------------------------------------------------------------
@@ -257,7 +258,12 @@ async function addSpells(ch, update) {
       d.querySelectorAll('.spell-pick label').forEach((l) => { l.hidden = !l.dataset.name.includes(q); });
     }),
   });
-  if (chosen?.length) update(() => { ch.spells.known.push(...chosen); });
+  if (chosen?.length) {
+    update(() => {
+      ch.spells.known.push(...chosen);
+      R.log(ch, `Sort${chosen.length > 1 ? 's' : ''} ajouté${chosen.length > 1 ? 's' : ''} : ${chosen.map((id) => DB.spellById[id].en).join(', ')}.`);
+    });
+  }
 }
 
 // --- Onglet Capacités ---------------------------------------------------------------------
@@ -305,6 +311,77 @@ function tabNotes(ch) {
     <section class="card muted">
       <p><b>Alignement :</b> ${esc(ch.alignment || '—')} · <b>Joueur :</b> ${esc(ch.player || '—')}</p>
       <p><b>Maîtrises de classe :</b> ${esc(R.cls(ch).proficiencies.join(', '))}</p>
+    </section>`;
+}
+
+// --- Repos court --------------------------------------------------------------------------
+
+async function shortRestDialog(ch, update) {
+  const c = R.cls(ch);
+  const con = R.abilityMod(ch, 'con');
+  const left = ch.level - (ch.hitDiceUsed || 0);
+  const perDie = R.averageHitDie(c.hitDie) + con;
+  const missing = R.maxHP(ch) - ch.hp.current;
+  const r = await modal({
+    title: 'Repos court',
+    body: `<p>Les capacités qui se rechargent après un repos court sont récupérées.</p>
+      <h4>Dés de vie</h4>
+      <p>Il te reste <b>${left} d${c.hitDie}</b>. PV manquants : <b>${missing}</b>.
+        Pour chaque dé, lance 1d${c.hitDie} et ajoute ta Constitution (${signed(con)}).</p>
+      <div class="row two">
+        <label class="field">Dés utilisés
+          <input type="number" inputmode="numeric" name="dice" min="0" max="${left}" value="0" ${left ? '' : 'disabled'}></label>
+        <label class="field">PV récupérés
+          <input type="number" inputmode="numeric" name="hp" min="0" value="0" ${left ? '' : 'disabled'}></label>
+      </div>
+      <p class="hint">Les PV récupérés sont proposés selon la moyenne (${perDie} par dé) : remplace-les par le total de tes jets.</p>`,
+    buttons: [{ label: 'Annuler', value: null }, {
+      label: 'Se reposer', primary: true,
+      value: (d) => ({ dice: parseInt(d.querySelector('[name=dice]').value, 10) || 0, hp: parseInt(d.querySelector('[name=hp]').value, 10) || 0 }),
+    }],
+    onOpen: (d) => {
+      const dice = d.querySelector('[name=dice]');
+      const hp = d.querySelector('[name=hp]');
+      dice.addEventListener('input', () => {
+        const n = Math.max(0, Math.min(left, parseInt(dice.value, 10) || 0));
+        hp.value = Math.max(0, n * perDie);
+      });
+    },
+  });
+  if (!r) return;
+  const dice = Math.max(0, Math.min(left, r.dice));
+  update(() => {
+    R.shortRest(ch);
+    if (dice > 0) {
+      ch.hitDiceUsed = (ch.hitDiceUsed || 0) + dice;
+      R.heal(ch, Math.max(0, r.hp));
+    }
+    R.log(ch, `Repos court${dice ? ` : ${dice} dé${dice > 1 ? 's' : ''} de vie, +${Math.max(0, r.hp)} PV` : ''}.`, 'rest');
+  });
+  toast('Repos court terminé');
+}
+
+// --- Onglet Suivi -------------------------------------------------------------------------
+
+let showRests = false;
+
+function tabLog(ch) {
+  const entries = ch.log.filter((e) => showRests || e.kind !== 'rest');
+  const byLevel = {};
+  for (const e of entries) (byLevel[e.level] ||= []).push(e);
+  const fmt = (iso) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  const levels = Object.keys(byLevel).map(Number).sort((a, b) => b - a);
+  return `
+    <p class="hint">Le suivi garde la trace des choix faits à chaque niveau et des modifications de la fiche.</p>
+    <label class="chip"><input type="checkbox" data-act="toggle-rests" ${showRests ? 'checked' : ''}> Afficher aussi les repos</label>
+    ${levels.map((lv) => `<section class="card log">
+      <h3>Niveau ${lv}</h3>
+      <ul>${byLevel[lv].map((e) => `<li class="${e.kind}"><small>${fmt(e.date)}</small> ${esc(e.text)}</li>`).join('')}</ul>
+    </section>`).join('') || '<p class="empty">Rien à afficher pour l\'instant.</p>'}
+    <section class="card">
+      <h3>Ajouter une note au suivi</h3>
+      <textarea data-lognote rows="2" placeholder="Ex. : Objet magique trouvé, changement d'armure…"></textarea>
+      <button class="block" data-act="add-log">Ajouter</button>
     </section>`;
 }
 
@@ -375,7 +452,11 @@ async function onClick(e, ch, update) {
           <input type="number" inputmode="numeric" name="ac" class="big-input" value="${ch.ac ?? ''}">`,
         buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => ({ v: d.querySelector('[name=ac]').value }) }],
       });
-      if (r) update(() => { const v = parseInt(r.v, 10); ch.ac = Number.isNaN(v) ? null : v; });
+      if (r) update(() => {
+        const v = parseInt(r.v, 10);
+        ch.ac = Number.isNaN(v) ? null : v;
+        R.log(ch, `Classe d'armure : ${ch.ac ?? `sans armure (${R.defaultAC(ch)})`}.`);
+      });
       break;
     }
     case 'hitdie': {
@@ -399,15 +480,10 @@ async function onClick(e, ch, update) {
       if (i >= 0) ch.conditions.splice(i, 1); else ch.conditions.push(b.dataset.id);
     }); break;
     case 'exh': update(() => { ch.exhaustion = Math.max(0, Math.min(6, (ch.exhaustion || 0) + Number(b.dataset.d))); }); break;
-    case 'short':
-      if (await confirmBox('Repos court', 'Récupérer les capacités qui se rechargent après un repos court ? (Tu peux ensuite utiliser tes dés de vie.)', 'Se reposer')) {
-        update(() => R.shortRest(ch));
-        toast('Repos court terminé');
-      }
-      break;
+    case 'short': shortRestDialog(ch, update); break;
     case 'long':
       if (await confirmBox('Repos long', 'Récupérer tous les PV, emplacements de sorts et capacités, et la moitié des dés de vie ?', 'Se reposer')) {
-        update(() => R.longRest(ch));
+        update(() => { R.longRest(ch); R.log(ch, 'Repos long.', 'rest'); });
         toast('Repos long terminé');
       }
       break;
@@ -418,13 +494,22 @@ async function onClick(e, ch, update) {
       ch.expertise = (ch.expertise || []).filter((s) => s !== id);
       if (rank === 0) ch.skillProfs.push(id);
       if (rank === 1) { ch.skillProfs.push(id); ch.expertise.push(id); }
+      R.log(ch, `${nm(DB.skillById[id])} : ${['maîtrise', 'expertise', 'aucune maîtrise'][rank]}.`);
     }); break;
     case 'add-spells': addSpells(ch, update); break;
+    case 'toggle-rests': showRests = b.checked; update(() => {}); break;
+    case 'add-log': {
+      const box = b.parentElement.querySelector('[data-lognote]');
+      const text = box.value.trim();
+      if (text) update(() => R.log(ch, text, 'note'));
+      break;
+    }
     case 'prepare': update(() => {
       const i = ch.spells.prepared.indexOf(b.dataset.id);
       if (i >= 0) ch.spells.prepared.splice(i, 1); else ch.spells.prepared.push(b.dataset.id);
     }); break;
     case 'forget': update(() => {
+      R.log(ch, `Sort retiré : ${DB.spellById[b.dataset.id]?.en}.`);
       ch.spells.known = ch.spells.known.filter((s) => s !== b.dataset.id);
       ch.spells.prepared = ch.spells.prepared.filter((s) => s !== b.dataset.id);
     }); break;
@@ -441,12 +526,18 @@ async function onClick(e, ch, update) {
           value: (d) => ({ name: d.querySelector('[name=name]').value.trim(), max: parseInt(d.querySelector('[name=max]').value, 10), reset: d.querySelector('[name=reset]').value }),
         }],
       });
-      if (r && r.name && r.max > 0) update(() => ch.counters.push({ id: newId(), name: r.name, max: Math.min(r.max, 999), reset: r.reset, used: 0 }));
+      if (r && r.name && r.max > 0) update(() => {
+        ch.counters.push({ id: newId(), name: r.name, max: Math.min(r.max, 999), reset: r.reset, used: 0 });
+        R.log(ch, `Compteur ajouté : ${r.name} (${r.max}).`);
+      });
       break;
     }
     case 'del-counter':
       if (await confirmBox('Supprimer le compteur', 'Supprimer ce compteur ?', 'Supprimer', true)) {
-        update(() => { ch.counters = ch.counters.filter((k) => k.id !== b.dataset.id); });
+        update(() => {
+          R.log(ch, `Compteur supprimé : ${ch.counters.find((k) => k.id === b.dataset.id)?.name}.`);
+          ch.counters = ch.counters.filter((k) => k.id !== b.dataset.id);
+        });
       }
       break;
     default:
@@ -457,7 +548,14 @@ function onChange(e, ch, update) {
   const t = e.target;
   if (t.dataset.base) {
     const v = parseInt(t.value, 10);
-    if (v >= 1 && v <= 30) update(() => { ch.baseAbilities[t.dataset.base] = v; ch.hp.current = Math.min(ch.hp.current, R.maxHP(ch)); });
+    const a = t.dataset.base;
+    if (v >= 1 && v <= 30 && v !== ch.baseAbilities[a]) {
+      update(() => {
+        R.log(ch, `${abilityName(a)} de base : ${ch.baseAbilities[a]} → ${v}.`);
+        ch.baseAbilities[a] = v;
+        ch.hp.current = Math.min(ch.hp.current, R.maxHP(ch));
+      });
+    }
   }
 }
 
@@ -494,7 +592,7 @@ async function openMenu(ch) {
       body: '<label class="field">Nom de la version <input name="l" placeholder="Ex. : Avant le donjon"></label>',
       buttons: [{ label: 'Annuler', value: null }, { label: 'Sauvegarder', primary: true, value: (d) => d.querySelector('[name=l]').value.trim() || 'Sauvegarde manuelle' }],
     });
-    if (label) { snapshot(ch, label); saveCharacter(ch); toast('Version sauvegardée'); }
+    if (label) { snapshot(ch, label); R.log(ch, `Version sauvegardée : « ${label} ».`, 'note'); saveCharacter(ch); toast('Version sauvegardée'); }
   }
   if (choice === 'export') {
     const safe = ch.name.normalize('NFD').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').toLowerCase();

@@ -40,6 +40,7 @@ export function newId() {
 export function snapshot(ch, label) {
   const copy = structuredClone(ch);
   delete copy.history;
+  delete copy.log;
   ch.history = ch.history || [];
   ch.history.push({ id: newId(), date: new Date().toISOString(), level: ch.level, label, data: copy });
 }

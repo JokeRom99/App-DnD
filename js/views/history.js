@@ -25,7 +25,8 @@ export function renderHistory(app, id, versionId) {
       'Restaurer')) return;
     snapshot(ch, `Avant restauration (niveau ${ch.level})`);
     const history = ch.history;
-    const restored = { ...structuredClone(v.data), id: ch.id, history };
+    const restored = { ...structuredClone(v.data), id: ch.id, history, log: ch.log || [] };
+    R.log(restored, `Version restaurée : « ${v.label} » (niveau ${v.level}).`, 'level');
     saveCharacter(restored);
     toast('Version restaurée');
     location.hash = `#/perso/${id}`;

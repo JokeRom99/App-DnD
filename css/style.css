@@ -264,3 +264,20 @@ dialog.modal footer:has(> :nth-child(2):last-child) button { flex: 1; }
   font-weight: 600; max-width: 90vw; text-align: center; transition: .2s;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Choix d'équipement, sous-race personnalisée */
+.equip-choice { display: grid; gap: .3rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.equip-choice:last-of-type { border-bottom: 0; }
+.radio { display: flex; gap: .5rem; align-items: flex-start; font-weight: normal; padding: .35rem 0; }
+.radio input { width: auto; margin-top: .25rem; accent-color: var(--accent); }
+.sub-custom { border-left: 3px solid var(--accent); padding-left: .7rem; margin-bottom: 1rem; }
+
+/* Suivi */
+.log ul { list-style: none; margin: 0; padding: 0; }
+.log li { padding: .45rem 0; border-top: 1px solid var(--line); font-size: .93rem; }
+.log li:first-child { border-top: 0; }
+.log li small { display: block; }
+.log li.level { border-left: 3px solid var(--accent); padding-left: .6rem; }
+.log li.rest { color: var(--muted); }
+.log li.note { border-left: 3px solid #7fb6ea; padding-left: .6rem; }
+.tabs a { padding-inline: .55rem; font-size: .9rem; }

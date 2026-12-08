@@ -1,7 +1,7 @@
 // Écran d'accueil : liste des personnages.
 import { allCharacters, exportPayload, importPayload } from '../store.js';
 import { DB, nm } from '../data.js';
-import { maxHP } from '../rules.js';
+import { maxHP, race, subrace } from '../rules.js';
 import { esc, download, toast } from '../ui.js';
 
 export function renderList(app) {
@@ -51,7 +51,7 @@ export function renderList(app) {
 
 function card(ch) {
   const c = DB.classById[ch.classId];
-  const r = DB.raceById[ch.raceId];
+  const r = subrace(ch) || race(ch);
   const max = maxHP(ch);
   return `<li><a class="char-card" href="#/perso/${ch.id}">
     <span class="char-name">${esc(ch.name)}</span>
