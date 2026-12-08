@@ -60,11 +60,13 @@ function levelIn(text) {
 }
 
 function isTitleLike(line) {
-  if (!line || line.length > 55 || line.length < 3) return false;
+  // « Conduit divin : charme des animaux et des plantes » : titre composé, un peu plus long.
+  const compound = / : /.test(line);
+  if (!line || line.length > (compound ? 62 : 55) || line.length < 3) return false;
   if (!/^[\p{Lu}]/u.test(line)) return false;
   if (/[.,;:]$/.test(line)) return false;
   if (/^\d/.test(line)) return false;
-  if (line.split(' ').length > 8) return false;
+  if (line.split(' ').length > (compound ? 10 : 8)) return false;
   if (/(^|\s)\p{L}( \p{L}){2,}/u.test(line)) return false; // en-tête de tableau aux lettres espacées
   if (/de niveau \d+$/i.test(line)) return false;
   return true;
