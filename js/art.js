@@ -32,25 +32,33 @@ export const flameSep = () => `<div class="sep" aria-hidden="true"><svg viewBox=
   <path d="M10 9H130M170 9H290" stroke="currentColor" stroke-width="1.5"/><use href="#i-flame" x="140" y="-3" width="20" height="20"/></svg></div>`;
 
 // Cœur : rempli selon les PV ; jauge des PV temporaires le long du contour, depuis la pointe des deux côtés.
+// La jauge est un anneau qui suit exactement le contour (masque : trait large moins trait étroit).
 const HEART = 'M44 76 C17 58 6 43 6 26 A19 19 0 0 1 44 18 A19 19 0 0 1 82 26 C82 43 71 58 44 76Z';
-const HALF_L = 'M44 81 C13 61 1 45 1 25.5 A23.5 23.5 0 0 1 44 13';
-const HALF_R = 'M44 81 C75 61 87 45 87 25.5 A23.5 23.5 0 0 0 44 13';
+// Même contour, mais qui part du creux : la pointe tombe au milieu (50), sans coupure.
+const GAUGE = 'M44 18 A19 19 0 0 1 82 26 C82 43 71 58 44 76 C17 58 6 43 6 26 A19 19 0 0 1 44 18Z';
+const HEART_TOP = 2.6; // haut des arrondis
+let heartUid = 0;
 export function heart(pct, tmpPct) {
   const p = Math.max(0, Math.min(1, pct));
   const t = Math.max(0, Math.min(1, tmpPct));
-  const y = 8 + 68 * (1 - p);
-  return `<svg class="heart" viewBox="-2 0 92 86" role="img" aria-label="Points de vie ${Math.round(p * 100)} %">
-  <defs><linearGradient id="hp-liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3b2a"/><stop offset="1" stop-color="#8a0f0a"/></linearGradient>
-  <clipPath id="hp-clip"><path d="${HEART}"/></clipPath></defs>
+  const full = p >= 0.999;
+  const y = full ? -4 : HEART_TOP + (76 - HEART_TOP) * (1 - p);
+  const u = `h${++heartUid}`;
+  const half = t * 50;
+  return `<svg class="heart" viewBox="-3 -6 94 92" role="img" aria-label="Points de vie ${Math.round(p * 100)} %">
+  <defs><linearGradient id="${u}-liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff3b2a"/><stop offset="1" stop-color="#8a0f0a"/></linearGradient>
+  <clipPath id="${u}-clip"><path d="${HEART}"/></clipPath>
+  <mask id="${u}-ring" maskUnits="userSpaceOnUse" x="-10" y="-12" width="108" height="104">
+    <path d="${HEART}" fill="none" stroke="#fff" stroke-width="14" stroke-linejoin="round"/>
+    <path d="${HEART}" fill="#000" stroke="#000" stroke-width="6" stroke-linejoin="round"/></mask></defs>
+  <g mask="url(#${u}-ring)" fill="none" stroke-width="16">
+    <path d="${HEART}" stroke="#3a2a28"/>
+    ${t > 0 ? `<path d="${GAUGE}" pathLength="100" stroke="#7cc4f0"${t >= 1 ? '' : ` stroke-dasharray="0 ${50 - half} ${2 * half} 100"`}/>` : ''}</g>
   <path d="${HEART}" fill="#1a0b08"/>
-  <g clip-path="url(#hp-clip)">${p > 0 ? `<rect x="0" y="${y}" width="88" height="80" fill="url(#hp-liq)"/>
-    <path d="M0 ${y} q11 -4 22 0 t22 0 t22 0 t22 0" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>` : ''}</g>
-  <path d="${HEART}" fill="none" stroke="#f0c45a" stroke-width="2.5"/>
-  <path d="M17 27c0-6 4-10 9-10" stroke="#fff" stroke-opacity=".45" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <g fill="none" stroke-linecap="round" stroke-width="4">
-    <path d="${HALF_L}" stroke="#3a2a28"/><path d="${HALF_R}" stroke="#3a2a28"/>
-    ${t > 0 ? `<path d="${HALF_L}" pathLength="100" stroke="#7cc4f0" stroke-dasharray="${t * 100} 100"/>
-    <path d="${HALF_R}" pathLength="100" stroke="#7cc4f0" stroke-dasharray="${t * 100} 100"/>` : ''}</g></svg>`;
+  <g clip-path="url(#${u}-clip)">${p > 0 ? `<rect x="0" y="${y}" width="88" height="90" fill="url(#${u}-liq)"/>
+    ${full ? '' : `<path d="M0 ${y} q11 -4 22 0 t22 0 t22 0 t22 0" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>`}` : ''}</g>
+  <path d="${HEART}" fill="none" stroke="#f0c45a" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M17 27c0-6 4-10 9-10" stroke="#fff" stroke-opacity=".45" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
 }
 
 // Générateur pseudo-aléatoire déterministe : formes irrégulières mais stables d'un affichage à l'autre.

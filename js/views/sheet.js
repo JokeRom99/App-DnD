@@ -24,6 +24,8 @@ export function renderSheet(app, id, tab = 'combat') {
       <a class="icon-btn" href="#/" aria-label="Retour à la liste">‹</a>
       <div class="title"><h1>${esc(ch.name)}</h1>
         <small>${esc(nm(R.subrace(ch)) || nm(R.race(ch)))} · ${esc(nm(c))} niv. ${ch.level}${R.subclass(ch) ? ` · ${esc(nm(R.subclass(ch)))}` : ''}</small></div>
+      ${ch.level < 20 ? `<a class="icon-btn level-btn" href="#/perso/${ch.id}/niveau" aria-label="Monter au niveau ${ch.level + 1}" title="Monter au niveau ${ch.level + 1}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 11h-5.5L12 7.5 8.5 11H3z"/><path d="M12 11l9 9h-5.5L12 16.5 8.5 20H3z"/></svg></a>` : ''}
       <button class="icon-btn" id="menu" aria-label="Menu">⋮</button>
     </header>
     <nav class="tabs">${tabs.map(([t, l]) => `<a href="#/perso/${ch.id}/${t}" class="${t === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
