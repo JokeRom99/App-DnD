@@ -17,8 +17,15 @@ export function renderAbout(app) {
           <label><input type="radio" name="lang" value="fr" ${s.lang !== 'en' ? 'checked' : ''}> Français</label>
           <label><input type="radio" name="lang" value="en" ${s.lang === 'en' ? 'checked' : ''}> English</label>
         </div>
-        <p class="hint">Les descriptions détaillées (sorts, capacités) sont encore en anglais :
-          leur traduction arrive progressivement.</p>
+        <p class="hint">Les descriptions des capacités sont encore en anglais. Celles des sorts sont en français
+          si ta bibliothèque contient leur traduction.</p>
+      </section>
+      <section class="card">
+        <h3>Sorts</h3>
+        <label class="radio inline"><input type="checkbox" name="tasha" ${s.tasha !== false ? 'checked' : ''}>
+          Classes optionnelles du Tasha</label>
+        <p class="hint">Ajoute aux listes de sorts des classes les sorts que le Chaudron de Tasha leur ouvre
+          (s'ils sont dans ta bibliothèque).</p>
       </section>
       <section class="card">
         <h3>Installer l'application</h3>
@@ -44,4 +51,8 @@ export function renderAbout(app) {
     saveSettings({ ...settings(), lang: input.value });
     toast('Langue enregistrée');
   }));
+  app.querySelector('input[name=tasha]').addEventListener('change', (e) => {
+    saveSettings({ ...settings(), tasha: e.target.checked });
+    toast(e.target.checked ? 'Classes du Tasha activées' : 'Classes du Tasha désactivées');
+  });
 }

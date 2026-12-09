@@ -1,5 +1,5 @@
 // Calculs de règles D&D 5e (2014) à partir de la fiche d'un personnage.
-import { DB, ABILITIES } from './data.js';
+import { DB, ABILITIES, spellList } from './data.js';
 
 export const mod = (score) => Math.floor((score - 10) / 2);
 
@@ -177,7 +177,7 @@ export function preparedMax(ch) {
 
 /** Sorts de la liste de la classe. */
 export function classSpells(ch) {
-  return DB.spells.filter((s) => s.classes.includes(ch.classId));
+  return spellList().filter((s) => s.classes.includes(ch.classId));
 }
 
 // --- Capacités et ressources ------------------------------------------------------------

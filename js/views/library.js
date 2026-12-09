@@ -1,12 +1,15 @@
-// Bibliothèque : sous-classes, races et sous-races personnalisées (saisie, copier-coller, partage).
+// Bibliothèque : sous-classes, races, sous-races, historiques et sorts personnalisés (saisie, copier-coller, partage).
 import { DB, nm, ABILITIES, abbr } from '../data.js';
 import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary, isShared, overridesShared,
   sharedState, sharedCount, setSharedUrl, refreshShared, inviteLink } from '../library.js';
 import { parseSubclasses, parseRace, guessClass } from '../importer.js';
 import { esc, toast, confirmBox, download } from '../ui.js';
 
-const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races', backgrounds: 'Historiques' };
-const ONE = { subclasses: 'Nouvelle sous-classe', races: 'Nouvelle race', subraces: 'Nouvelle sous-race', backgrounds: 'Nouvel historique' };
+const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races', backgrounds: 'Historiques', spells: 'Sorts' };
+// le copier-coller ne gère pas les sorts
+const PASTE = ['subclasses', 'races', 'subraces', 'backgrounds'];
+const ONE = { subclasses: 'Nouvelle sous-classe', races: 'Nouvelle race', subraces: 'Nouvelle sous-race', backgrounds: 'Nouvel historique', spells: 'Nouveau sort' };
+const LV = (l) => (Number(l) ? `niv. ${l}` : 'tour de magie');
 
 export function renderLibrary(app, parts) {
   const [, a, b] = parts;
@@ -26,6 +29,7 @@ function renderList(app) {
   const sub = (kind, item) => {
     if (kind === 'subclasses') return `${nm(DB.classById[item.classId])} · ${item.features.length} capacité(s)`;
     if (kind === 'backgrounds') return (item.skillChoice ? `2 parmi ${item.skillChoice.from.length} compétences` : (item.skills || []).map((s) => nm(DB.skillById[s])).join(', ')) || '—';
+    if (kind === 'spells') return `${item.srd ? 'traduction · ' : ''}${LV(item.level)} · ${DB.schools[item.school] || item.school || '?'} · ${(item.classes || []).map((c) => nm(DB.classById[c])).join(', ')}`;
     if (kind === 'subraces') return item.raceId ? (nm(DB.raceById[item.raceId]) || getItem('races', item.raceId)?.name || '?') : 'toutes races';
     return Object.entries(item.bonuses || {}).filter(([, v]) => v).map(([k, v]) => `${abbr(k)} ${v > 0 ? '+' : ''}${v}`).join(', ') || '—';
   };
@@ -36,10 +40,14 @@ function renderList(app) {
       ${sharedCard()}
       <a class="button primary block lib-paste" href="#/biblio/coller">📋 Coller un texte (page web, PDF…)</a>
       ${Object.keys(LABELS).map((kind) => `<section class="card">
-        <h3>${LABELS[kind]}</h3>
-        ${lib[kind].length ? `<ul class="char-list">${lib[kind].map((x) => `<li><a class="char-card" href="#/biblio/${kind}/${x.id}">
+        <h3>${LABELS[kind]}${kind === 'spells' && lib.spells.length ? ` <small>(${lib.spells.length})</small>` : ''}</h3>
+        ${kind === 'spells' && lib.spells.length ? `<p class="hint">Les sorts qui portent le nom d'un sort du SRD le traduisent
+          (et ajoutent les classes du Tasha) ; les autres s'ajoutent aux listes de sorts des classes.</p>
+          <input type="search" class="search" id="spell-q" placeholder="Rechercher un sort…">` : ''}
+        ${lib[kind].length ? `<ul class="char-list${kind === 'spells' ? ' lib-spells' : ''}">${lib[kind].map((x) => `<li data-name="${esc(String(x.name).toLowerCase())}"${kind === 'spells' ? ' hidden' : ''}><a class="char-card" href="#/biblio/${kind}/${x.id}">
           <span class="char-name">${esc(x.name)}${isShared(kind, x.id) ? ' <small class="lib-tag">partagée</small>' : overridesShared(kind, x.id) ? ' <small class="lib-tag mod">modifiée ici</small>' : ''}</span><span class="char-sub">${esc(sub(kind, x))}</span></a></li>`).join('')}</ul>`
-          : '<p class="empty">Aucune pour l\'instant.</p>'}
+          : `<p class="empty">${kind === 'spells' ? 'Aucun' : 'Aucune'} pour l'instant.</p>`}
+        ${kind === 'spells' && lib.spells.length ? '<p class="hint" id="spell-hint">Tape quelques lettres pour afficher les sorts.</p>' : ''}
         <a class="button block" href="#/biblio/${kind}/nouveau">＋ ${ONE[kind]}</a>
       </section>`).join('')}
       <section class="card muted">
@@ -51,6 +59,13 @@ function renderList(app) {
       </section>
     </main>`;
   bindShared(app, () => renderList(app));
+  app.querySelector('#spell-q')?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    let n = 0;
+    app.querySelectorAll('.lib-spells li').forEach((li) => { li.hidden = !q || !li.dataset.name.includes(q) || ++n > 60; });
+    app.querySelector('#spell-hint').textContent = !q ? 'Tape quelques lettres pour afficher les sorts.'
+      : n > 60 ? 'Beaucoup de résultats : précise ta recherche.' : n ? '' : 'Aucun sort trouvé.';
+  });
   app.querySelector('#lib-export').addEventListener('click', () => {
     download(`bibliotheque-dnd-${new Date().toISOString().slice(0, 10)}.json`, libraryPayload());
   });
@@ -145,7 +160,7 @@ function renderPaste(app) {
       <p class="hint">Copie le texte depuis ta source (page web, PDF, document) et colle-le ci-dessous.
         L'application repère les éléments ; tu pourras tout vérifier et corriger avant de les utiliser.</p>
       <div class="segmented">
-        ${Object.keys(LABELS).map((k) => `<label><input type="radio" name="kind" value="${k}" ${k === st.kind ? 'checked' : ''}> ${LABELS[k]}</label>`).join('')}
+        ${PASTE.map((k) => `<label><input type="radio" name="kind" value="${k}" ${k === st.kind ? 'checked' : ''}> ${LABELS[k]}</label>`).join('')}
       </div>
       <label class="field" id="f-class">Classe <select name="classId"><option value="">Détecter automatiquement</option>${classOptions('')}</select></label>
       <label class="field" id="f-race" hidden>Race de base <select name="raceId">${raceOptions('', true)}</select></label>
@@ -227,7 +242,8 @@ function readBonuses(root) {
 function renderEditor(app, kind, id) {
   if (!LABELS[kind]) { location.hash = '#/biblio'; return; }
   const isNew = id === 'nouveau';
-  const item = isNew ? { name: '', desc: kind === 'subclasses' ? [] : '', features: [], bonuses: {} } : structuredClone(getItem(kind, id));
+  const item = isNew ? (kind === 'spells' ? { name: '', level: 1, school: 'evocation', classes: [], desc: [], higher: [] }
+    : { name: '', desc: kind === 'subclasses' ? [] : '', features: [], bonuses: {} }) : structuredClone(getItem(kind, id));
   if (!item) { location.hash = '#/biblio'; return; }
 
   const featureRow = (f, i) => `<div class="feature-edit" data-i="${i}">
@@ -240,7 +256,32 @@ function renderEditor(app, kind, id) {
   </div>`;
 
   let fields = '';
-  if (kind === 'backgrounds') {
+  if (kind === 'spells') {
+    const chk = (name, list) => DB.classes.filter((c) => c.spellAbility).map((c) => `<label class="chip"><input type="checkbox" name="${name}" value="${c.id}"
+      ${(list || []).includes(c.id) ? 'checked' : ''}> ${esc(nm(c))}</label>`).join('');
+    fields = `${item.srd ? `<p class="hint">Traduction du sort du SRD « ${esc(DB.spellById[item.id]?.en || item.id)} » :
+        ses règles (niveau, école, classes) restent celles de l'appli ; le nom, les textes et les classes du Tasha s'y ajoutent.</p>` : ''}
+      <div class="row two">
+        <label class="field">Niveau <select name="level" ${item.srd ? 'disabled' : ''}>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => `<option value="${l}" ${Number(item.level) === l ? 'selected' : ''}>${l ? l : 'Tour de magie'}</option>`).join('')}</select></label>
+        <label class="field">École <select name="school" ${item.srd ? 'disabled' : ''}>${Object.entries(DB.schools).map(([k, v]) => `<option value="${k}" ${item.school === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      </div>
+      <fieldset ${item.srd ? 'disabled' : ''}><legend>Classes</legend><div class="chips">${chk('cls', item.classes)}</div></fieldset>
+      <fieldset><legend>Classes en option (Tasha)</legend><div class="chips">${chk('tasha', item.tasha)}</div></fieldset>
+      <div class="row two">
+        <label class="radio inline"><input type="checkbox" name="conc" ${item.conc ? 'checked' : ''} ${item.srd ? 'disabled' : ''}> Concentration</label>
+        <label class="radio inline"><input type="checkbox" name="ritual" ${item.ritual ? 'checked' : ''} ${item.srd ? 'disabled' : ''}> Rituel</label>
+      </div>
+      <label class="field">Temps d'incantation <input name="time" value="${esc(item.time || '')}" placeholder="1 action"></label>
+      <label class="field">Portée <input name="range" value="${esc(item.range || '')}" placeholder="18 mètres"></label>
+      <div class="row two">
+        <label class="field">Composantes <input name="comp" value="${esc(item.comp || '')}" placeholder="V, S, M"></label>
+        <label class="field">Durée <input name="duration" value="${esc(item.duration || '')}" placeholder="Instantanée"></label>
+      </div>
+      <label class="field">Matériel (composante M) <input name="material" value="${esc(item.material || '')}"></label>
+      <label class="field">Description <textarea name="desc" rows="10">${esc(toLines(item.desc))}</textarea></label>
+      <label class="field">Aux niveaux supérieurs <textarea name="higher" rows="3">${esc(toLines(item.higher))}</textarea></label>
+      ${item.src ? `<p class="hint">Source : ${esc(item.src)}</p>` : ''}`;
+  } else if (kind === 'backgrounds') {
     const from = item.skillChoice?.from;
     fields = `<fieldset><legend>${from ? 'Compétences proposées (le joueur en choisit 2)' : '2 compétences maîtrisées'}</legend>
         <div class="chips">${DB.skills.map((s) => `<label class="chip"><input type="checkbox" name="bgskill" value="${s.id}"
@@ -309,7 +350,24 @@ function renderEditor(app, kind, id) {
     const name = main.querySelector('[name=name]').value.trim();
     if (!name) { toast('Donne un nom.'); return; }
     const out = { ...item, name };
-    if (kind === 'backgrounds') {
+    if (kind === 'spells') {
+      const vals = (n) => [...main.querySelectorAll(`[name=${n}]:checked`)].map((i) => i.value);
+      if (!item.srd) {
+        out.level = Number(main.querySelector('[name=level]').value);
+        out.school = main.querySelector('[name=school]').value;
+        out.classes = vals('cls');
+        if (!out.classes.length && !vals('tasha').length) { toast('Coche au moins une classe.'); return; }
+        out.conc = main.querySelector('[name=conc]').checked;
+        out.ritual = main.querySelector('[name=ritual]').checked;
+      }
+      out.tasha = vals('tasha');
+      for (const k of ['time', 'range', 'comp', 'duration']) out[k] = main.querySelector(`[name=${k}]`).value.trim();
+      out.material = main.querySelector('[name=material]').value.trim() || null;
+      out.desc = fromLines(main.querySelector('[name=desc]').value);
+      out.higher = fromLines(main.querySelector('[name=higher]').value);
+      delete out.features;
+      delete out.bonuses;
+    } else if (kind === 'backgrounds') {
       const picked = [...main.querySelectorAll('[name=bgskill]:checked')].map((i) => i.value);
       if (picked.length < 2) { toast('Coche au moins 2 compétences.'); return; }
       if (picked.length === 2) { out.skills = picked; delete out.skillChoice; } else { out.skills = []; out.skillChoice = { choose: 2, from: picked }; }

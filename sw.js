@@ -1,6 +1,6 @@
 // Service worker : met l'application en cache pour qu'elle fonctionne sans connexion.
 // Change VERSION à chaque mise à jour pour que les téléphones récupèrent les nouveaux fichiers.
-const VERSION = 'v1.8.1';
+const VERSION = 'v1.9.0';
 const CACHE = `dnd-companion-${VERSION}`;
 const FILES = [
   './',

@@ -1,5 +1,5 @@
 // Historique des versions d'un personnage : consulter et restaurer.
-import { DB, nm, ABILITIES, abbr } from '../data.js';
+import { DB, nm, ABILITIES, abbr, spellById } from '../data.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, snapshot } from '../store.js';
 import { esc, confirmBox, toast } from '../ui.js';
@@ -55,7 +55,7 @@ function versionDetail(v) {
       <p><b>PV max :</b> ${R.maxHP(ch)} · <b>CA :</b> ${R.armorClass(ch)} · <b>Maîtrise :</b> +${R.profBonus(ch)}</p>
       <p><b>Caractéristiques :</b> ${ABILITIES.map((a) => `${abbr(a)} ${R.score(ch, a)}`).join(' · ')}</p>
       <p><b>Compétences :</b> ${esc(ch.skillProfs.map((s) => nm(DB.skillById[s])).join(', '))}</p>
-      ${ch.spells.known.length ? `<p><b>Sorts :</b> ${esc(ch.spells.known.map((s) => DB.spellById[s]?.en || s).join(', '))}</p>` : ''}
+      ${ch.spells.known.length ? `<p><b>Sorts :</b> ${esc(ch.spells.known.map((s) => nm(spellById(s, ch)) || s).join(', '))}</p>` : ''}
       <p><b>Capacités :</b> ${esc(R.currentFeatures(ch).map((f) => f.name).join(', '))}</p>
     </section>
     <button class="primary block" data-restore>Restaurer cette version</button>`;

@@ -1,5 +1,6 @@
 // Chargement des données de règles (SRD 5.1) et fonctions d'accès.
 import { settings } from './store.js';
+import { library } from './library.js';
 
 export let DB = null;
 
@@ -54,5 +55,55 @@ export function abilityName(id) { return nm(DB.abilityById[id]); }
 
 /** Lien « plus d'infos » vers AideDD pour un sort (à partir du nom anglais). */
 export function spellLink(spell) {
+  if (spell.link) return spell.link;
   return `https://www.aidedd.org/dnd/sorts.php?vo=${encodeURIComponent(spell.id)}`;
+}
+
+// --- Sorts : SRD + bibliothèque -------------------------------------------------------------
+// Un sort de la bibliothèque qui porte l'identifiant d'un sort du SRD le complète (nom et textes
+// en français, classes optionnelles du Tasha) ; les autres sont des sorts en plus.
+
+const arr = (v) => (Array.isArray(v) ? v : v ? [String(v)] : []);
+let spellCache = { key: null };
+
+function libSpell(x, tasha) {
+  return {
+    id: x.id, en: x.name, fr: x.name, level: Math.max(0, Math.min(9, Number(x.level) || 0)), school: x.school || '',
+    classes: [...new Set([...arr(x.classes), ...(tasha ? arr(x.tasha) : [])])],
+    time: x.time || '', range: x.range || '', comp: x.comp || '', material: x.material || null, duration: x.duration || '',
+    conc: !!x.conc, ritual: !!x.ritual, desc: arr(x.desc), higher: arr(x.higher), link: x.link, src: x.src, lib: true,
+  };
+}
+
+function overlay(srd, x, tasha, french) {
+  const out = { ...srd, fr: x.name || srd.fr, classes: [...new Set([...srd.classes, ...(tasha ? arr(x.tasha) : [])])] };
+  if (french) {
+    for (const k of ['time', 'range', 'comp', 'duration']) if (x[k]) out[k] = x[k];
+    if (x.material !== undefined) out.material = x.material;
+    if (arr(x.desc).length) { out.desc = arr(x.desc); out.higher = arr(x.higher); }
+  }
+  return out;
+}
+
+function spellIndex() {
+  const lib = library();
+  const s = settings();
+  const tasha = s.tasha !== false;
+  const french = s.lang !== 'en';
+  const key = `${tasha}|${french}`;
+  if (spellCache.lib === lib && spellCache.key === key) return spellCache;
+  const over = new Map(lib.spells.map((x) => [x.id, x]));
+  const list = DB.spells.map((sp) => (over.has(sp.id) ? overlay(sp, over.get(sp.id), tasha, french) : sp));
+  for (const x of lib.spells) if (!DB.spellById[x.id]) list.push(libSpell(x, tasha));
+  list.sort((a, b) => a.level - b.level || nm(a).localeCompare(nm(b), 'fr'));
+  spellCache = { lib, key, list, byId: Object.fromEntries(list.map((sp) => [sp.id, sp])) };
+  return spellCache;
+}
+
+/** Tous les sorts connus de l'appli (SRD complété par la bibliothèque). */
+export function spellList() { return spellIndex().list; }
+
+/** Un sort par identifiant ; `ch` permet de retrouver la copie gardée par la fiche. */
+export function spellById(id, ch) {
+  return spellIndex().byId[id] || ch?.spells?.lib?.[id] || null;
 }

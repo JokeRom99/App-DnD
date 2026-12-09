@@ -1,5 +1,5 @@
 // Fiche de personnage : combat, caractéristiques, sorts, capacités et notes.
-import { DB, nm, ABILITIES, abbr, abilityName, spellLink } from '../data.js';
+import { DB, nm, ABILITIES, abbr, abilityName, spellLink, spellById } from '../data.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
@@ -198,10 +198,10 @@ function tabSpells(ch) {
   const slots = R.spellSlots(ch);
   const prepares = R.PREPARES.includes(ch.classId);
   const entry = R.levelEntry(ch);
-  const known = ch.spells.known.map((id) => DB.spellById[id]).filter(Boolean);
+  const known = ch.spells.known.map((id) => spellById(id, ch)).filter(Boolean);
   const cantrips = known.filter((s) => s.level === 0).length;
   const leveled = known.filter((s) => s.level > 0).length;
-  const prepared = ch.spells.prepared.filter((id) => DB.spellById[id]?.level > 0).length;
+  const prepared = ch.spells.prepared.filter((id) => spellById(id, ch)?.level > 0).length;
   const groups = {};
   for (const s of known) (groups[s.level] ||= []).push(s);
 
@@ -237,7 +237,7 @@ function spellItem(ch, s, prepares) {
   const tags = [s.conc ? '<span class="tag">C</span>' : '', s.ritual ? '<span class="tag">R</span>' : ''].join('');
   return `<li>
     ${prepares && s.level > 0 ? `<button class="star ${isPrepared ? 'on' : ''}" data-act="prepare" data-id="${s.id}" aria-label="préparer">${isPrepared ? '★' : '☆'}</button>` : ''}
-    ${rule(`${esc(s.en)} ${tags}`, s.desc, spellMeta(s) + `<div class="row two"><a class="button" href="${spellLink(s)}" target="_blank" rel="noopener">Plus d'infos (AideDD)</a>
+    ${rule(`${esc(nm(s))} ${tags}`, s.desc, spellMeta(s) + `<div class="row two"><a class="button" href="${spellLink(s)}" target="_blank" rel="noopener">Plus d'infos (AideDD)</a>
       <button class="danger" data-act="forget" data-id="${s.id}">Retirer</button></div>`)}
   </li>`;
 }
@@ -247,17 +247,18 @@ function spellMeta(s) {
     <dt>École</dt><dd>${esc(DB.schools[s.school] || s.school)}</dd>
     <dt>Incantation</dt><dd>${esc(s.time)}</dd><dt>Portée</dt><dd>${esc(s.range)}</dd>
     <dt>Composantes</dt><dd>${esc(s.comp)}${s.material ? ` (${esc(s.material)})` : ''}</dd>
-    <dt>Durée</dt><dd>${s.conc ? 'Concentration, ' : ''}${esc(s.duration)}</dd></dl>
-    ${s.higher.length ? `<p><b>Aux niveaux supérieurs.</b> ${esc(s.higher.join(' '))}</p>` : ''}`;
+    <dt>Durée</dt><dd>${s.conc ? `Concentration, ${esc(s.duration.charAt(0).toLowerCase() + s.duration.slice(1))}` : esc(s.duration)}</dd></dl>
+    ${s.higher.length ? `<p><b>Aux niveaux supérieurs.</b> ${esc(s.higher.join(' '))}</p>` : ''}
+    ${s.src ? `<p class="hint">Source : ${esc(s.src)}</p>` : ''}`;
 }
 
 async function addSpells(ch, update) {
   const maxLv = R.maxSpellLevel(ch);
   const list = R.classSpells(ch).filter((s) => s.level <= Math.max(maxLv, 0) && !ch.spells.known.includes(s.id));
   const body = `
-    <input type="search" class="search" placeholder="Rechercher (nom anglais)…" name="q">
-    <div class="spell-pick">${list.map((s) => `<label data-name="${esc(s.en.toLowerCase())}"><input type="checkbox" value="${s.id}">
-      <span>${esc(s.en)}</span><small>${s.level ? `niv. ${s.level}` : 'tour'} · ${esc(DB.schools[s.school] || '')}</small></label>`).join('')}</div>
+    <input type="search" class="search" placeholder="Rechercher un sort…" name="q">
+    <div class="spell-pick">${list.map((s) => `<label data-name="${esc(`${s.fr || ''} ${s.en}`.toLowerCase())}"><input type="checkbox" value="${s.id}">
+      <span>${esc(nm(s))}</span><small>${s.level ? `niv. ${s.level}` : 'tour'} · ${esc(DB.schools[s.school] || '')}</small></label>`).join('')}</div>
     <p class="hint">Liste de la classe jusqu'au niveau de sort ${maxLv}.</p>`;
   const chosen = await modal({
     title: 'Ajouter des sorts', body,
@@ -271,7 +272,12 @@ async function addSpells(ch, update) {
   if (chosen?.length) {
     update(() => {
       ch.spells.known.push(...chosen);
-      R.log(ch, `Sort${chosen.length > 1 ? 's' : ''} ajouté${chosen.length > 1 ? 's' : ''} : ${chosen.map((id) => DB.spellById[id].en).join(', ')}.`);
+      // un sort de la bibliothèque est copié dans la fiche : il reste même si la bibliothèque change
+      for (const id of chosen) {
+        const sp = spellById(id, ch);
+        if (sp?.lib) (ch.spells.lib ||= {})[id] = sp;
+      }
+      R.log(ch, `Sort${chosen.length > 1 ? 's' : ''} ajouté${chosen.length > 1 ? 's' : ''} : ${chosen.map((id) => nm(spellById(id, ch))).join(', ')}.`);
     });
   }
 }
@@ -549,7 +555,7 @@ async function onClick(e, ch, update) {
       if (i >= 0) ch.spells.prepared.splice(i, 1); else ch.spells.prepared.push(b.dataset.id);
     }); break;
     case 'forget': update(() => {
-      R.log(ch, `Sort retiré : ${DB.spellById[b.dataset.id]?.en}.`);
+      R.log(ch, `Sort retiré : ${nm(spellById(b.dataset.id, ch))}.`);
       ch.spells.known = ch.spells.known.filter((s) => s !== b.dataset.id);
       ch.spells.prepared = ch.spells.prepared.filter((s) => s !== b.dataset.id);
     }); break;

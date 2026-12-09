@@ -1,4 +1,4 @@
-// Bibliothèque de contenus personnalisés (sous-classes, races, sous-races, historiques).
+// Bibliothèque de contenus personnalisés (sous-classes, races, sous-races, historiques, sorts).
 // Deux sources, fusionnées :
 //  - la bibliothèque locale, saisie ou importée sur cet appareil ;
 //  - la bibliothèque partagée, un fichier JSON en ligne (ex. : Gist secret du MJ) relu à chaque ouverture.
@@ -7,7 +7,7 @@ import { newId } from './store.js';
 
 const KEY = 'dndc.library.v1';
 const SHARED_KEY = 'dndc.sharedlib.v1';
-export const KINDS = ['subclasses', 'races', 'subraces', 'backgrounds'];
+export const KINDS = ['subclasses', 'races', 'subraces', 'backgrounds', 'spells'];
 
 let local = null;
 let shared = null;
@@ -101,6 +101,7 @@ function cleanLib(lib) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       if (k === 'subclasses' && !Array.isArray(item.features)) item.features = [];
+      if (k === 'spells' && !Array.isArray(item.classes)) item.classes = [];
       out[k].push(item);
     }
   }
