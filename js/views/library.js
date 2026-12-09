@@ -1,9 +1,9 @@
 // Bibliothèque : sous-classes, races, sous-races, historiques, sorts et objets magiques personnalisés (saisie, copier-coller, partage).
 import { DB, nm, ABILITIES, abbr } from '../data.js';
 import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary, isShared, overridesShared,
-  sharedState, sharedCount, setSharedUrl, refreshShared, inviteLink } from '../library.js';
+  sharedState, sharedCount, setSharedUrl, refreshShared, inviteLink, sharedGistId, publishToGist, savedToken, forgetToken } from '../library.js';
 import { parseSubclasses, parseRace, guessClass } from '../importer.js';
-import { esc, toast, confirmBox, download } from '../ui.js';
+import { esc, toast, confirmBox, download, modal } from '../ui.js';
 import { CATEGORIES, RARITIES, RARITY_LABELS } from '../items.js';
 
 const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races', backgrounds: 'Historiques', spells: 'Sorts', items: 'Objets magiques' };
@@ -112,6 +112,9 @@ function sharedCard() {
         <button id="shared-refresh">Mettre à jour</button>
         <button id="shared-invite">Lien d'invitation</button>
       </div>
+      ${sharedGistId() ? `<button class="block" id="shared-publish">⬆ Envoyer ma bibliothèque vers ce Gist</button>
+        <p class="hint">Pour le MJ : remplace le fichier du Gist par tout ce que contient la bibliothèque de ce téléphone
+          (utile quand le fichier est trop gros pour être collé à la main).</p>` : ''}
       <button class="link" id="shared-off">Se déconnecter de cette bibliothèque</button>
     </section>`;
 }
@@ -139,6 +142,28 @@ function bindShared(app, redraw) {
       if (err?.name === 'AbortError') return;
       prompt('Copie ce lien et envoie-le à tes joueurs :', link);
     }
+  });
+  app.querySelector('#shared-publish')?.addEventListener('click', async () => {
+    const n = Object.values(library()).reduce((t, l) => t + l.length, 0);
+    const known = savedToken();
+    const r = await modal({
+      title: 'Envoyer vers le Gist',
+      body: `<p>Le fichier de ton Gist sera <b>remplacé</b> par la bibliothèque de ce téléphone : <b>${n} éléments</b>.
+          Tes joueurs la recevront à leur prochaine ouverture de l'appli.</p>
+        ${known ? '<p class="hint">Clé d\'accès GitHub déjà enregistrée sur ce téléphone.</p>'
+          : `<label class="field">Clé d'accès GitHub <input name="tok" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+        <label class="radio inline"><input type="checkbox" name="keep" checked> Retenir la clé sur ce téléphone</label>
+        <p class="hint">La clé n'est envoyée qu'à GitHub. Elle se crée sur github.com → Settings → Developer settings →
+          Fine-grained tokens, avec le seul droit « Gists : Read and write ».</p>`}`,
+      buttons: [{ label: 'Annuler', value: null },
+        { label: 'Envoyer', primary: true, value: (d) => ({ tok: known || d.querySelector('[name=tok]').value, keep: known ? true : d.querySelector('[name=keep]').checked }) }],
+    });
+    if (!r) return;
+    toast('Envoi en cours…');
+    const res = await publishToGist(r.tok, r.keep);
+    toast(res.ok ? `Gist mis à jour : ${res.count} éléments` : res.error);
+    if (!res.ok && known && /Clé refusée|Accès refusé/.test(res.error)) forgetToken();
+    renderList(app);
   });
   app.querySelector('#shared-off')?.addEventListener('click', async () => {
     if (await confirmBox('Se déconnecter', 'Les éléments de la bibliothèque partagée disparaîtront de cet appareil. Les personnages déjà créés gardent leur copie.', 'Se déconnecter', true)) {
