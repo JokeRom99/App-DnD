@@ -7,7 +7,7 @@ import { newId } from './store.js';
 
 const KEY = 'dndc.library.v1';
 const SHARED_KEY = 'dndc.sharedlib.v1';
-export const KINDS = ['subclasses', 'races', 'subraces', 'backgrounds', 'spells'];
+export const KINDS = ['subclasses', 'races', 'subraces', 'backgrounds', 'spells', 'items'];
 
 let local = null;
 let shared = null;
@@ -102,6 +102,10 @@ function cleanLib(lib) {
       seen.add(item.id);
       if (k === 'subclasses' && !Array.isArray(item.features)) item.features = [];
       if (k === 'spells' && !Array.isArray(item.classes)) item.classes = [];
+      if (k === 'items') {
+        if (!Array.isArray(item.desc)) item.desc = item.desc ? [String(item.desc)] : [];
+        if (!item.effects || typeof item.effects !== 'object') item.effects = {};
+      }
       out[k].push(item);
     }
   }

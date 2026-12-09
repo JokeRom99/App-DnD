@@ -1,14 +1,18 @@
-// Bibliothèque : sous-classes, races, sous-races, historiques et sorts personnalisés (saisie, copier-coller, partage).
+// Bibliothèque : sous-classes, races, sous-races, historiques, sorts et objets magiques personnalisés (saisie, copier-coller, partage).
 import { DB, nm, ABILITIES, abbr } from '../data.js';
 import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary, isShared, overridesShared,
   sharedState, sharedCount, setSharedUrl, refreshShared, inviteLink } from '../library.js';
 import { parseSubclasses, parseRace, guessClass } from '../importer.js';
 import { esc, toast, confirmBox, download } from '../ui.js';
+import { CATEGORIES, RARITIES, RARITY_LABELS } from '../items.js';
 
-const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races', backgrounds: 'Historiques', spells: 'Sorts' };
+const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races', backgrounds: 'Historiques', spells: 'Sorts', items: 'Objets magiques' };
 // le copier-coller ne gère pas les sorts
 const PASTE = ['subclasses', 'races', 'subraces', 'backgrounds'];
-const ONE = { subclasses: 'Nouvelle sous-classe', races: 'Nouvelle race', subraces: 'Nouvelle sous-race', backgrounds: 'Nouvel historique', spells: 'Nouveau sort' };
+const ONE = { subclasses: 'Nouvelle sous-classe', races: 'Nouvelle race', subraces: 'Nouvelle sous-race', backgrounds: 'Nouvel historique', spells: 'Nouveau sort', items: 'Nouvel objet magique' };
+// listes longues : cachées tant qu'on ne cherche pas
+const BIG = ['spells', 'items'];
+const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const LV = (l) => (Number(l) ? `niv. ${l}` : 'tour de magie');
 
 export function renderLibrary(app, parts) {
@@ -30,6 +34,7 @@ function renderList(app) {
     if (kind === 'subclasses') return `${nm(DB.classById[item.classId])} · ${item.features.length} capacité(s)`;
     if (kind === 'backgrounds') return (item.skillChoice ? `2 parmi ${item.skillChoice.from.length} compétences` : (item.skills || []).map((s) => nm(DB.skillById[s])).join(', ')) || '—';
     if (kind === 'spells') return `${item.srd ? 'traduction · ' : ''}${LV(item.level)} · ${DB.schools[item.school] || item.school || '?'} · ${(item.classes || []).map((c) => nm(DB.classById[c])).join(', ')}`;
+    if (kind === 'items') return [CATEGORIES[item.category] || item.category, item.rarity, item.attunement ? 'harmonisation' : '', item.effects?.charges ? `${item.effects.charges} charges` : ''].filter(Boolean).join(' · ');
     if (kind === 'subraces') return item.raceId ? (nm(DB.raceById[item.raceId]) || getItem('races', item.raceId)?.name || '?') : 'toutes races';
     return Object.entries(item.bonuses || {}).filter(([, v]) => v).map(([k, v]) => `${abbr(k)} ${v > 0 ? '+' : ''}${v}`).join(', ') || '—';
   };
@@ -40,14 +45,15 @@ function renderList(app) {
       ${sharedCard()}
       <a class="button primary block lib-paste" href="#/biblio/coller">📋 Coller un texte (page web, PDF…)</a>
       ${Object.keys(LABELS).map((kind) => `<section class="card">
-        <h3>${LABELS[kind]}${kind === 'spells' && lib.spells.length ? ` <small>(${lib.spells.length})</small>` : ''}</h3>
+        <h3>${LABELS[kind]}${BIG.includes(kind) && lib[kind].length ? ` <small>(${lib[kind].length})</small>` : ''}</h3>
         ${kind === 'spells' && lib.spells.length ? `<p class="hint">Les sorts qui portent le nom d'un sort du SRD le traduisent
-          (et ajoutent les classes du Tasha) ; les autres s'ajoutent aux listes de sorts des classes.</p>
-          <input type="search" class="search" id="spell-q" placeholder="Rechercher un sort…">` : ''}
-        ${lib[kind].length ? `<ul class="char-list${kind === 'spells' ? ' lib-spells' : ''}">${lib[kind].map((x) => `<li data-name="${esc(String(x.name).toLowerCase())}"${kind === 'spells' ? ' hidden' : ''}><a class="char-card" href="#/biblio/${kind}/${x.id}">
+          (et ajoutent les classes du Tasha) ; les autres s'ajoutent aux listes de sorts des classes.</p>` : ''}
+        ${kind === 'items' ? '<p class="hint">Les objets magiques s\'ajoutent aux personnages depuis l\'onglet Combat de leur fiche.</p>' : ''}
+        ${BIG.includes(kind) && lib[kind].length ? `<input type="search" class="search lib-q" data-kind="${kind}" placeholder="${kind === 'spells' ? 'Rechercher un sort…' : 'Rechercher un objet…'}">` : ''}
+        ${lib[kind].length ? `<ul class="char-list${BIG.includes(kind) ? ` lib-big lib-${kind}` : ''}">${lib[kind].map((x) => `<li data-name="${esc(fold(x.name))}"${BIG.includes(kind) ? ' hidden' : ''}><a class="char-card" href="#/biblio/${kind}/${x.id}">
           <span class="char-name">${esc(x.name)}${isShared(kind, x.id) ? ' <small class="lib-tag">partagée</small>' : overridesShared(kind, x.id) ? ' <small class="lib-tag mod">modifiée ici</small>' : ''}</span><span class="char-sub">${esc(sub(kind, x))}</span></a></li>`).join('')}</ul>`
-          : `<p class="empty">${kind === 'spells' ? 'Aucun' : 'Aucune'} pour l'instant.</p>`}
-        ${kind === 'spells' && lib.spells.length ? '<p class="hint" id="spell-hint">Tape quelques lettres pour afficher les sorts.</p>' : ''}
+          : `<p class="empty">${BIG.includes(kind) ? 'Aucun' : 'Aucune'} pour l'instant.</p>`}
+        ${BIG.includes(kind) && lib[kind].length ? `<p class="hint lib-hint" data-kind="${kind}">Tape quelques lettres pour afficher la liste.</p>` : ''}
         <a class="button block" href="#/biblio/${kind}/nouveau">＋ ${ONE[kind]}</a>
       </section>`).join('')}
       <section class="card muted">
@@ -59,13 +65,14 @@ function renderList(app) {
       </section>
     </main>`;
   bindShared(app, () => renderList(app));
-  app.querySelector('#spell-q')?.addEventListener('input', (e) => {
-    const q = e.target.value.trim().toLowerCase();
+  app.querySelectorAll('.lib-q').forEach((input) => input.addEventListener('input', (e) => {
+    const kind = e.target.dataset.kind;
+    const q = fold(e.target.value.trim());
     let n = 0;
-    app.querySelectorAll('.lib-spells li').forEach((li) => { li.hidden = !q || !li.dataset.name.includes(q) || ++n > 60; });
-    app.querySelector('#spell-hint').textContent = !q ? 'Tape quelques lettres pour afficher les sorts.'
-      : n > 60 ? 'Beaucoup de résultats : précise ta recherche.' : n ? '' : 'Aucun sort trouvé.';
-  });
+    app.querySelectorAll(`.lib-${kind} li`).forEach((li) => { li.hidden = !q || !li.dataset.name.includes(q) || ++n > 60; });
+    app.querySelector(`.lib-hint[data-kind=${kind}]`).textContent = !q ? 'Tape quelques lettres pour afficher la liste.'
+      : n > 60 ? 'Beaucoup de résultats : précise ta recherche.' : n ? '' : 'Rien trouvé.';
+  }));
   app.querySelector('#lib-export').addEventListener('click', () => {
     download(`bibliotheque-dnd-${new Date().toISOString().slice(0, 10)}.json`, libraryPayload());
   });
@@ -243,6 +250,7 @@ function renderEditor(app, kind, id) {
   if (!LABELS[kind]) { location.hash = '#/biblio'; return; }
   const isNew = id === 'nouveau';
   const item = isNew ? (kind === 'spells' ? { name: '', level: 1, school: 'evocation', classes: [], desc: [], higher: [] }
+    : kind === 'items' ? { name: '', category: 'wondrous', rarity: 'peu commun', attunement: false, attunementBy: '', desc: [], effects: {} }
     : { name: '', desc: kind === 'subclasses' ? [] : '', features: [], bonuses: {} }) : structuredClone(getItem(kind, id));
   if (!item) { location.hash = '#/biblio'; return; }
 
@@ -280,6 +288,23 @@ function renderEditor(app, kind, id) {
       <label class="field">Matériel (composante M) <input name="material" value="${esc(item.material || '')}"></label>
       <label class="field">Description <textarea name="desc" rows="10">${esc(toLines(item.desc))}</textarea></label>
       <label class="field">Aux niveaux supérieurs <textarea name="higher" rows="3">${esc(toLines(item.higher))}</textarea></label>
+      ${item.src ? `<p class="hint">Source : ${esc(item.src)}</p>` : ''}`;
+  } else if (kind === 'items') {
+    const e = item.effects || {};
+    const num = (name, label, v) => `<label class="field">${label} <input type="number" inputmode="numeric" name="${name}" value="${v ?? ''}"></label>`;
+    fields = `<div class="row two">
+        <label class="field">Type <select name="category">${Object.entries(CATEGORIES).map(([k, v]) => `<option value="${k}" ${item.category === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        <label class="field">Rareté <select name="rarity">${RARITIES.map((r, i) => `<option value="${r}" ${item.rarity === r ? 'selected' : ''}>${RARITY_LABELS[i]}</option>`).join('')}
+          ${item.rarity && !RARITIES.includes(item.rarity) ? `<option selected>${esc(item.rarity)}</option>` : ''}</select></label>
+      </div>
+      <label class="field">Précision du type (facultatif) <input name="subtype" value="${esc(item.subtype || '')}" placeholder="épée longue, harnois…"></label>
+      <label class="radio inline"><input type="checkbox" name="attunement" ${item.attunement ? 'checked' : ''}> Harmonisation nécessaire</label>
+      <label class="field">Harmonisation réservée (facultatif) <input name="attunementBy" value="${esc(item.attunementBy || '')}" placeholder="par un magicien"></label>
+      <fieldset><legend>Effets calculés sur la fiche (facultatif)</legend>
+        <div class="row two">${num('ac', 'Bonus de CA', e.ac)}${num('saves', 'Bonus aux sauvegardes', e.saves)}</div>
+        <div class="row two">${num('charges', 'Charges', e.charges)}<label class="field">Recharge <input name="recharge" value="${esc(e.recharge || '')}" placeholder="1d6 + 1"></label></div>
+      </fieldset>
+      <label class="field">Description <textarea name="desc" rows="10">${esc(toLines(item.desc))}</textarea></label>
       ${item.src ? `<p class="hint">Source : ${esc(item.src)}</p>` : ''}`;
   } else if (kind === 'backgrounds') {
     const from = item.skillChoice?.from;
@@ -365,6 +390,21 @@ function renderEditor(app, kind, id) {
       out.material = main.querySelector('[name=material]').value.trim() || null;
       out.desc = fromLines(main.querySelector('[name=desc]').value);
       out.higher = fromLines(main.querySelector('[name=higher]').value);
+      delete out.features;
+      delete out.bonuses;
+    } else if (kind === 'items') {
+      const val = (n) => main.querySelector(`[name=${n}]`).value.trim();
+      const int = (n) => parseInt(val(n), 10) || 0;
+      out.category = val('category');
+      out.rarity = val('rarity');
+      out.subtype = val('subtype');
+      out.attunement = main.querySelector('[name=attunement]').checked;
+      out.attunementBy = out.attunement ? val('attunementBy') : '';
+      const eff = { ...(item.effects || {}) };
+      for (const k of ['ac', 'saves', 'charges']) { if (int(k)) eff[k] = int(k); else delete eff[k]; }
+      if (val('recharge')) eff.recharge = val('recharge'); else delete eff.recharge;
+      out.effects = eff;
+      out.desc = fromLines(main.querySelector('[name=desc]').value);
       delete out.features;
       delete out.bonuses;
     } else if (kind === 'backgrounds') {

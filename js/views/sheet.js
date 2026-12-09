@@ -1,5 +1,8 @@
 // Fiche de personnage : combat, caractéristiques, sorts, capacités et notes.
-import { DB, nm, ABILITIES, abbr, abilityName, spellLink, spellById } from '../data.js';
+import { DB, nm, ABILITIES, abbr, abilityName, spellLink, spellById, spellList } from '../data.js';
+import { mountFilters } from '../filters.js';
+import { library } from '../library.js';
+import { CATEGORIES, RARITY_LABELS, MAX_ATTUNED, rarityRank, canAttune, itemLabel, itemActive, effectText, itemBonuses } from '../items.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
@@ -58,6 +61,7 @@ function migrate(ch) {
   ch.deathSaves ||= { success: 0, fail: 0 };
   ch.money ||= { pp: 0, gp: 0, sp: 0, cp: 0 };
   ch.log ||= [];
+  ch.items ||= [];
 }
 
 // --- Composants ---------------------------------------------------------------------------
@@ -109,7 +113,7 @@ function tabCombat(ch) {
       </div>
     </section>
     <section class="emblems">
-      <button class="tile ca" data-act="ac">${crest()}<span><span class="label">Classe d'armure</span><b>${R.armorClass(ch)}</b><small>${ch.ac == null ? 'sans armure' : 'toucher pour modifier'}</small></span></button>
+      <button class="tile ca" data-act="ac">${crest()}<span><span class="label">Classe d'armure</span><b>${R.armorClass(ch)}</b><small>${itemBonuses(ch).ac ? `dont ${signed(itemBonuses(ch).ac)} objets` : ch.ac == null ? 'sans armure' : 'toucher pour modifier'}</small></span></button>
       <div class="tile">${plate(11)}${icon('i-hourglass', 'wm br')}<span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
       <div class="tile">${plate(23)}${icon('i-wing', 'wm br')}<span class="label">Vitesse</span><b>${R.speed(ch)}</b><small>pieds · ${Math.round(R.speed(ch) * 0.3)} m</small></div>
       <div class="tile">${plate(37)}${icon('i-laurel', 'wm br')}<span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
@@ -138,6 +142,7 @@ function tabCombat(ch) {
       }).join('')}
     </section>
     ${resourceSection(ch, true)}
+    ${itemsSection(ch)}
     <section class="row two rests">
       <button data-act="short">${icon('i-fire')}Repos court</button>
       <button data-act="long" class="primary">${icon('i-moon')}Repos long</button>
@@ -159,6 +164,98 @@ function resourceSection(ch, compact) {
       ${compact ? '' : `<button class="link" data-act="del-counter" data-id="${k.id}">supprimer</button>`}</span>${pips('counter', k.id, k.max, k.used || 0)}</div>`).join('')}
     ${compact ? '' : '<button data-act="add-counter" class="block">＋ Ajouter un compteur personnalisé</button>'}
   </section>`;
+}
+
+// --- Objets magiques ----------------------------------------------------------------------
+
+function itemsSection(ch) {
+  const attuned = ch.items.filter((it) => it.attuned).length;
+  const tog = (act, uid, on, label) => `<button class="chip ${on ? 'on' : ''}" data-act="${act}" data-id="${uid}">${on ? '✓ ' : ''}${label}</button>`;
+  return `<section class="card items-card">
+    <h3>Objets magiques ${ch.items.some((it) => it.attunement) ? `<small>Lien ${attuned}/${MAX_ATTUNED}</small>` : ''}</h3>
+    ${ch.items.map((it) => {
+      const fx = effectText(it);
+      const sub = [CATEGORIES[it.category] || it.category, it.rarity].filter(Boolean).join(' · ');
+      const charges = it.effects?.charges;
+      return `<div class="mi ${itemActive(it) ? '' : 'inactive'}">
+        <div class="mi-head">
+          ${rule(`${esc(itemLabel(it))}<br><small>${esc(sub)}${fx ? ` · <span class="fx">${esc(fx)}</span>` : ''}</small>`, it.desc,
+            `${it.attunement ? `<p class="hint">Harmonisation${it.attunementBy ? ` ${esc(it.attunementBy)}` : ''}.</p>` : ''}
+            <div class="row two">${it.link ? `<a class="button" href="${esc(it.link)}" target="_blank" rel="noopener">Plus d'infos (AideDD)</a>` : ''}
+            <button class="danger" data-act="del-item" data-id="${it.uid}">Retirer</button></div>`)}
+          <span class="mi-tog">${tog('item-equip', it.uid, it.equipped, 'Équipé')}${it.attunement ? tog('item-attune', it.uid, it.attuned, 'Lien') : ''}</span>
+        </div>
+        ${charges ? `<div class="res"><span>Charges${it.effects.recharge ? ` <small>recharge ${esc(it.effects.recharge)}</small>` : ''}</span>
+          ${pips('item', it.uid, charges, it.used || 0)}</div>` : ''}
+      </div>`;
+    }).join('') || '<p class="empty">Aucun objet magique.</p>'}
+    ${ch.items.length ? '<p class="hint">Touche un objet pour lire sa description. Ses effets comptent quand il est équipé (et lié s\'il demande une harmonisation).</p>' : ''}
+    <button class="block primary" data-act="add-items">＋ Ajouter un objet magique</button>
+  </section>`;
+}
+
+async function addItems(ch, update) {
+  const items = library().items;
+  if (!items.length) {
+    await modal({ title: 'Objets magiques', body: `<p>Ta bibliothèque ne contient pas encore d'objet magique.</p>
+      <p class="hint">Importe le fichier de bibliothèque (ou connecte la bibliothèque partagée), ou crée un objet dans Bibliothèque → Objets magiques.</p>` });
+    return;
+  }
+  let ctl;
+  const opt = (pairs) => pairs.map(([v, label]) => ({ v, label }));
+  const chosen = await modal({
+    title: 'Ajouter un objet magique', body: '<div class="filtered"></div>',
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
+    onOpen: (d) => {
+      ctl = mountFilters(d.querySelector('.filtered'), {
+        key: 'items', items, noun: ['objet', 'objets'], placeholder: 'Rechercher un objet…',
+        text: (it) => it.name,
+        row: (it) => `<span>${esc(it.name)}${it.attunement ? ' <span class="tag">Harmo.</span>' : ''}${it.effects?.charges ? ` <span class="tag">${it.effects.charges} ch.</span>` : ''}</span>
+          <small>${esc(CATEGORIES[it.category] || it.category || '')} · ${esc(it.rarity || '')}${it.srd ? ' · SRD' : ''}</small>`,
+        sorts: {
+          name: (a, b) => a.name.localeCompare(b.name, 'fr'),
+          rarity: (a, b) => rarityRank(a) - rarityRank(b) || a.name.localeCompare(b.name, 'fr'),
+          type: (a, b) => String(CATEGORIES[a.category]).localeCompare(String(CATEGORIES[b.category]), 'fr') || a.name.localeCompare(b.name, 'fr'),
+        },
+        defaults: { sort: ['name'] },
+        groups: [
+          { id: 'sort', label: 'Trier par', one: true, options: opt([['name', 'Nom'], ['rarity', 'Rareté'], ['type', 'Type']]) },
+          { id: 'cat', label: 'Type', test: (it, v) => v.includes(it.category), options: opt(Object.entries(CATEGORIES)) },
+          { id: 'rarity', label: 'Rareté', test: (it, v) => v.includes(String(rarityRank(it))), options: RARITY_LABELS.map((l, i) => ({ v: String(i), label: l })) },
+          { id: 'attune', label: 'Harmonisation',
+            test: (it, v) => (v.includes('yes') && it.attunement) || (v.includes('no') && !it.attunement) || (v.includes('mine') && canAttune(ch, it)),
+            options: [{ v: 'yes', label: 'Nécessaire', short: 'harmonisation' }, { v: 'no', label: 'Pas nécessaire', short: 'sans harmonisation' },
+              { v: 'mine', label: 'Possible pour ma classe', short: 'harmonisable' }] },
+          { id: 'charges', label: 'Charges', test: (it, v) => v.includes(it.effects?.charges ? 'yes' : 'no'),
+            options: [{ v: 'yes', label: 'Avec charges' }, { v: 'no', label: 'Sans charges' }] },
+          { id: 'src', label: 'Source', test: (it, v) => v.includes(it.srd ? 'srd' : 'lib'), options: opt([['srd', 'SRD'], ['lib', 'Ma bibliothèque']]) },
+        ],
+      });
+    },
+  });
+  if (!chosen?.length) return;
+  const added = [];
+  for (const id of chosen) {
+    const src = items.find((x) => x.id === id);
+    if (!src) continue;
+    // copie dans la fiche : l'objet reste même si la bibliothèque change
+    const it = { ...structuredClone(src), uid: newId(), equipped: true, attuned: false, used: 0 };
+    if (src.effects?.bonusChoice) {
+      const r = await modal({
+        title: src.name,
+        body: `<label class="field">Bonus <select name="b">${src.effects.bonusChoice.map((b) => `<option value="${b}">+${b}</option>`).join('')}</select></label>
+          <label class="field">Objet précis (facultatif) <input name="l" placeholder="${src.category === 'armor' ? 'Ex. : Cotte de mailles' : 'Ex. : Épée longue'}"></label>`,
+        buttons: [{ label: 'Valider', primary: true, value: (d) => ({ b: Number(d.querySelector('[name=b]').value), l: d.querySelector('[name=l]').value.trim() }) }],
+      });
+      it.bonus = r?.b || src.effects.bonusChoice[0];
+      if (r?.l) it.label = r.l;
+    }
+    added.push(it);
+  }
+  if (added.length) update(() => {
+    ch.items.push(...added);
+    R.log(ch, `Objet${added.length > 1 ? 's' : ''} magique${added.length > 1 ? 's' : ''} ajouté${added.length > 1 ? 's' : ''} : ${added.map(itemLabel).join(', ')}.`);
+  });
 }
 
 // --- Onglet Caractéristiques --------------------------------------------------------------
@@ -252,23 +349,59 @@ function spellMeta(s) {
     ${s.src ? `<p class="hint">Source : ${esc(s.src)}</p>` : ''}`;
 }
 
+const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const castKind = (s) => {
+  const t = fold(s.time);
+  if (t.includes('bonus')) return 'bonus';
+  if (t.includes('reaction')) return 'reaction';
+  if (/^1 action/.test(t)) return 'action';
+  return 'long';
+};
+const hasComp = (s, c) => new RegExp(`(^|[^A-Z])${c}([^A-Z]|$)`).test(s.comp || '');
+const costly = (s) => /\d[\d\s.,]*\s*(po|gp)\b/i.test(s.material || '');
+
 async function addSpells(ch, update) {
-  const maxLv = R.maxSpellLevel(ch);
-  const list = R.classSpells(ch).filter((s) => s.level <= Math.max(maxLv, 0) && !ch.spells.known.includes(s.id));
-  const body = `
-    <input type="search" class="search" placeholder="Rechercher un sort…" name="q">
-    <div class="spell-pick">${list.map((s) => `<label data-name="${esc(`${s.fr || ''} ${s.en}`.toLowerCase())}"><input type="checkbox" value="${s.id}">
-      <span>${esc(nm(s))}</span><small>${s.level ? `niv. ${s.level}` : 'tour'} · ${esc(DB.schools[s.school] || '')}</small></label>`).join('')}</div>
-    <p class="hint">Liste de la classe jusqu'au niveau de sort ${maxLv}.</p>`;
+  const maxLv = Math.max(R.maxSpellLevel(ch), 0);
+  const known = ch.spells.known;
+  const items = spellList().filter((s) => s.level <= maxLv);
+  let ctl;
   const chosen = await modal({
-    title: 'Ajouter des sorts', body,
-    buttons: [{ label: 'Annuler', value: null },
-      { label: 'Ajouter', primary: true, value: (d) => [...d.querySelectorAll('.spell-pick input:checked')].map((i) => i.value) }],
-    onOpen: (d) => d.querySelector('[name=q]').addEventListener('input', (e) => {
-      const q = e.target.value.toLowerCase();
-      d.querySelectorAll('.spell-pick label').forEach((l) => { l.hidden = !l.dataset.name.includes(q); });
-    }),
+    title: 'Ajouter des sorts', body: '<div class="filtered"></div>',
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
+    onOpen: (d) => {
+      ctl = mountFilters(d.querySelector('.filtered'), {
+        key: 'spells', items, noun: ['sort', 'sorts'], placeholder: 'Rechercher un sort (FR ou EN)…',
+        text: (s) => `${s.fr || ''} ${s.en}`,
+        row: (s) => `<span>${esc(nm(s))}${s.conc ? ' <span class="tag">C</span>' : ''}${s.ritual ? ' <span class="tag">R</span>' : ''}</span>
+          <small>${s.level ? `niv. ${s.level}` : 'tour'} · ${esc(DB.schools[s.school] || '')}${s.lib ? ' · bibliothèque' : ''}</small>`,
+        sorts: { level: (a, b) => a.level - b.level || nm(a).localeCompare(nm(b), 'fr'), name: (a, b) => nm(a).localeCompare(nm(b), 'fr') },
+        defaults: { sort: ['level'], level: [], cls: [ch.classId], other: ['hide'] },
+        groups: [
+          { id: 'sort', label: 'Trier par', one: true, options: [{ v: 'level', label: 'Niveau puis nom' }, { v: 'name', label: 'Nom' }] },
+          { id: 'level', label: 'Niveau', test: (s, v) => v.includes(String(s.level)),
+            options: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => ({ v: String(l), label: l ? String(l) : 'Tours', short: l ? `niv. ${l}` : 'tours', off: l > maxLv })) },
+          { id: 'cls', label: 'Classe', keep: true, test: (s, v) => v.some((c) => s.classes.includes(c)),
+            options: DB.classes.filter((c) => c.spellAbility).sort((a, b) => nm(a).localeCompare(nm(b), 'fr')).map((c) => ({ v: c.id, label: nm(c) })) },
+          { id: 'school', label: 'École', test: (s, v) => v.includes(s.school),
+            options: Object.entries(DB.schools).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([k, l]) => ({ v: k, label: l })) },
+          { id: 'conc', label: 'Concentration', test: (s, v) => v.includes(s.conc ? 'yes' : 'no'),
+            options: [{ v: 'yes', label: 'Oui', short: 'concentration' }, { v: 'no', label: 'Non', short: 'sans concentration' }] },
+          { id: 'ritual', label: 'Rituel', test: (s, v) => v.includes(s.ritual ? 'yes' : 'no'),
+            options: [{ v: 'yes', label: 'Oui', short: 'rituel' }, { v: 'no', label: 'Non', short: 'pas rituel' }] },
+          { id: 'time', label: 'Temps d\'incantation', test: (s, v) => v.includes(castKind(s)),
+            options: [{ v: 'action', label: 'Action' }, { v: 'bonus', label: 'Action bonus' }, { v: 'reaction', label: 'Réaction' }, { v: 'long', label: '1 minute ou plus' }] },
+          { id: 'comp', label: 'Composantes',
+            test: (s, v) => (!v.includes('noV') || !hasComp(s, 'V')) && (!v.includes('noM') || !hasComp(s, 'M')) && (!v.includes('cost') || costly(s)),
+            options: [{ v: 'noV', label: 'Sans composante verbale' }, { v: 'noM', label: 'Sans composante matérielle' }, { v: 'cost', label: 'Composante matérielle coûteuse' }] },
+          { id: 'src', label: 'Source', test: (s, v) => v.includes(s.lib ? 'lib' : 'srd'),
+            options: [{ v: 'srd', label: 'SRD' }, { v: 'lib', label: 'Ma bibliothèque' }] },
+          { id: 'other', label: 'Autres', test: (s) => !known.includes(s.id), options: [{ v: 'hide', label: 'Masquer les sorts déjà connus', short: 'non connus' }] },
+        ],
+      });
+    },
   });
+  // un sort déjà connu (filtre « masquer » éteint) n'est pas ajouté deux fois
+  if (chosen) chosen.splice(0, chosen.length, ...chosen.filter((id) => !known.includes(id)));
   if (chosen?.length) {
     update(() => {
       ch.spells.known.push(...chosen);
@@ -440,6 +573,9 @@ function changeUse(ch, kind, key, value) {
     k.used = Math.max(0, Math.min(k.max, value));
   } else if (kind === 'death') {
     ch.deathSaves[key] = Math.max(0, Math.min(3, value));
+  } else if (kind === 'item') {
+    const it = ch.items.find((x) => x.uid === key);
+    if (it) it.used = Math.max(0, Math.min(it.effects?.charges || 0, value));
   }
 }
 
@@ -448,6 +584,7 @@ function currentUse(ch, kind, key) {
   if (kind === 'res') return ch.used[key] || 0;
   if (kind === 'counter') return ch.counters.find((x) => x.id === key)?.used || 0;
   if (kind === 'death') return ch.deathSaves[key];
+  if (kind === 'item') return ch.items.find((x) => x.uid === key)?.used || 0;
   return 0;
 }
 
@@ -490,6 +627,7 @@ async function onClick(e, ch, update) {
       const r = await modal({
         title: 'Classe d\'armure',
         body: `<p>Saisis ta CA avec armure et bouclier. Laisse vide pour utiliser la CA sans armure (${R.defaultAC(ch)}).</p>
+          ${itemBonuses(ch).ac ? `<p class="hint">Sans les objets magiques : leur bonus (${signed(itemBonuses(ch).ac)}) s'ajoute tout seul.</p>` : ''}
           <input type="number" inputmode="numeric" name="ac" class="big-input" value="${ch.ac ?? ''}">`,
         buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => ({ v: d.querySelector('[name=ac]').value }) }],
       });
@@ -542,6 +680,26 @@ async function onClick(e, ch, update) {
       R.log(ch, `${nm(DB.skillById[id])} : ${['maîtrise', 'expertise', 'aucune maîtrise'][rank]}.`);
     }); break;
     case 'add-spells': addSpells(ch, update); break;
+    case 'add-items': addItems(ch, update); break;
+    case 'item-equip': update(() => {
+      const it = ch.items.find((x) => x.uid === b.dataset.id);
+      it.equipped = !it.equipped;
+      R.log(ch, `${itemLabel(it)} : ${it.equipped ? 'équipé' : 'retiré'}.`);
+    }); break;
+    case 'item-attune': {
+      const it = ch.items.find((x) => x.uid === b.dataset.id);
+      if (!it.attuned && ch.items.filter((x) => x.attuned).length >= MAX_ATTUNED) { toast(`${MAX_ATTUNED} objets liés au maximum : retire d'abord un lien.`); break; }
+      if (!it.attuned && !canAttune(ch, it)) toast(`Harmonisation ${it.attunementBy} : vérifie avec ton MJ.`);
+      update(() => { it.attuned = !it.attuned; R.log(ch, `${itemLabel(it)} : ${it.attuned ? 'harmonisé' : 'harmonisation rompue'}.`); });
+      break;
+    }
+    case 'del-item': {
+      const it = ch.items.find((x) => x.uid === b.dataset.id);
+      if (it && await confirmBox('Retirer l\'objet', `Retirer « ${itemLabel(it)} » de la fiche ?`, 'Retirer', true)) {
+        update(() => { ch.items = ch.items.filter((x) => x !== it); R.log(ch, `Objet magique retiré : ${itemLabel(it)}.`); });
+      }
+      break;
+    }
     case 'change-subclass': changeSubclass(ch, update); break;
     case 'toggle-rests': showRests = b.checked; update(() => {}); break;
     case 'add-log': {

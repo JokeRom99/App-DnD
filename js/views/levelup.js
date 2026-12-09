@@ -133,7 +133,7 @@ export function renderLevelUp(app, id) {
         if (!st.a1) { toast('Choisis une caractéristique.'); return; }
         changes = { [st.a1]: 2 };
       } else if (!st.feat.trim()) { toast('Indique le nom du don.'); return; }
-      if (changes && Object.entries(changes).some(([a, v]) => R.score(ch, a) + v > 20)) { toast('Une caractéristique ne peut pas dépasser 20.'); return; }
+      if (changes && Object.entries(changes).some(([a, v]) => R.baseScore(ch, a) + v > 20)) { toast('Une caractéristique ne peut pas dépasser 20.'); return; }
     }
     const missing = newFeatures.find((f) => f.options && !MULTI[f.id] && !st.choices[f.id]);
     if (missing) { toast(`Fais un choix pour « ${missing.name} ».`); return; }
@@ -178,7 +178,7 @@ export function renderLevelUp(app, id) {
 }
 
 function asiFields(ch, mode) {
-  const opts = ABILITIES.map((a) => `<option value="${a}">${abilityName(a)} (${R.score(ch, a)})</option>`).join('');
+  const opts = ABILITIES.map((a) => `<option value="${a}">${abilityName(a)} (${R.baseScore(ch, a)})</option>`).join('');
   if (mode === 'two') {
     return `<label class="field">Première <select name="a1"><option value="">—</option>${opts}</select></label>
       <label class="field">Seconde <select name="a2"><option value="">—</option>${opts}</select></label>`;

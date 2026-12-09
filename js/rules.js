@@ -1,5 +1,6 @@
 // Calculs de règles D&D 5e (2014) à partir de la fiche d'un personnage.
 import { DB, ABILITIES, spellList } from './data.js';
+import { itemBonuses } from './items.js';
 
 export const mod = (score) => Math.floor((score - 10) / 2);
 
@@ -79,8 +80,14 @@ export function asiBonuses(ch) {
   return out;
 }
 
-export function score(ch, a) {
+/** Valeur sans objet magique (c'est elle qui compte pour la limite de 20). */
+export function baseScore(ch, a) {
   return (ch.baseAbilities[a] || 10) + racialBonuses(ch)[a] + asiBonuses(ch)[a];
+}
+
+/** Valeur affichée : un objet qui impose une valeur (gantelets de puissance d'ogre…) l'emporte s'il fait mieux. */
+export function score(ch, a) {
+  return Math.max(baseScore(ch, a), itemBonuses(ch).set[a] || 0);
 }
 
 export function abilityMod(ch, a) { return mod(score(ch, a)); }
@@ -89,7 +96,7 @@ export function profBonus(ch) { return levelEntry(ch).prof; }
 
 export function saveBonus(ch, a) {
   const proficient = cls(ch).saves.includes(a);
-  return abilityMod(ch, a) + (proficient ? profBonus(ch) : 0);
+  return abilityMod(ch, a) + (proficient ? profBonus(ch) : 0) + itemBonuses(ch).saves;
 }
 
 export function hasFeature(ch, id) {
@@ -109,12 +116,12 @@ export function skillBonus(ch, skillId) {
   let b = abilityMod(ch, skill.ability) + rank * profBonus(ch);
   // Touche-à-tout (barde niveau 2+) : moitié du bonus de maîtrise sur les compétences non maîtrisées.
   if (rank === 0 && ch.classId === 'bard' && ch.level >= 2) b += Math.floor(profBonus(ch) / 2);
-  return b;
+  return b + itemBonuses(ch).checks;
 }
 
 export function passivePerception(ch) { return 10 + skillBonus(ch, 'perception'); }
 
-export function initiative(ch) { return abilityMod(ch, 'dex') + (ch.initBonus || 0); }
+export function initiative(ch) { const ib = itemBonuses(ch); return abilityMod(ch, 'dex') + (ch.initBonus || 0) + ib.init + ib.checks; }
 
 /** Classe d'armure par défaut (sans armure), sauf si le joueur l'a saisie. */
 export function defaultAC(ch) {
@@ -125,7 +132,8 @@ export function defaultAC(ch) {
   return 10 + dex;
 }
 
-export function armorClass(ch) { return ch.ac ?? defaultAC(ch); }
+/** CA saisie (ou sans armure), plus les bonus des objets magiques équipés. */
+export function armorClass(ch) { return (ch.ac ?? defaultAC(ch)) + itemBonuses(ch).ac; }
 
 export function speed(ch) {
   let s = subrace(ch)?.speed || (race(ch)?.speed ?? 30);
@@ -158,7 +166,7 @@ export function spellAbility(ch) { return cls(ch).spellAbility; }
 
 export function spellDC(ch) { return 8 + profBonus(ch) + abilityMod(ch, spellAbility(ch)); }
 
-export function spellAttack(ch) { return profBonus(ch) + abilityMod(ch, spellAbility(ch)); }
+export function spellAttack(ch) { return profBonus(ch) + abilityMod(ch, spellAbility(ch)) + itemBonuses(ch).spellAttack; }
 
 export function maxSpellLevel(ch) {
   const s = spellSlots(ch);
