@@ -197,57 +197,6 @@ export async function setSharedUrl(raw) {
   return refreshShared();
 }
 
-// --- Publication vers le Gist du MJ ----------------------------------------------------------
-// Le fichier est trop gros pour être collé à la main sur un téléphone : l'appli l'envoie elle-même
-// grâce à une clé d'accès GitHub (droit « Gists : lecture et écriture »), gardée sur cet appareil seulement.
-
-const TOKEN_KEY = 'dndc.ghtoken.v1';
-export function savedToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
-export function forgetToken() { localStorage.removeItem(TOKEN_KEY); }
-
-/** Identifiant du Gist de la bibliothèque partagée connectée, ou ''. */
-export function sharedGistId() {
-  const m = /^https:\/\/gist\.githubusercontent\.com\/[^/]+\/([0-9a-f]+)\//.exec(`${sharedState().url || ''}/`);
-  return m ? m[1] : '';
-}
-
-/**
- * Remplace le contenu du Gist par la bibliothèque de cet appareil (partagée + locale), puis la relit.
- * Renvoie { ok, count, error }.
- */
-export async function publishToGist(token, remember) {
-  const id = sharedGistId();
-  if (!id) return { ok: false, error: 'Connecte d\'abord la bibliothèque partagée avec l\'adresse de ton Gist.' };
-  token = String(token || '').trim();
-  if (!token) return { ok: false, error: 'Colle ta clé d\'accès GitHub.' };
-  const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
-  const fail = (status) => ({
-    ok: false,
-    error: status === 401 ? 'Clé refusée par GitHub : vérifie-la ou crées-en une nouvelle.'
-      : status === 403 || status === 404 ? 'Accès refusé : la clé doit avoir le droit « Gists : lecture et écriture » et appartenir au compte du Gist.'
-        : `Erreur GitHub ${status}`,
-  });
-  try {
-    const res = await fetch(`https://api.github.com/gists/${id}`, { headers, cache: 'no-store' });
-    if (!res.ok) return fail(res.status);
-    const files = Object.keys((await res.json()).files || {});
-    const name = files.find((f) => f.endsWith('.json')) || files[0] || 'bibliotheque.json';
-    const lib = library();
-    const content = JSON.stringify({ app: 'dnd-companion', kind: 'library', version: 1, exportedAt: new Date().toISOString(), library: lib });
-    const up = await fetch(`https://api.github.com/gists/${id}`, {
-      method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ files: { [name]: { content } } }),
-    });
-    if (!up.ok) return fail(up.status);
-    if (remember) localStorage.setItem(TOKEN_KEY, token); else forgetToken();
-    const count = KINDS.reduce((n, k) => n + lib[k].length, 0);
-    // la nouvelle version est relue tout de suite (GitHub peut mettre quelques minutes à la servir partout)
-    await refreshShared();
-    return { ok: true, count, error: '' };
-  } catch {
-    return { ok: false, error: 'Pas de connexion, ou GitHub injoignable.' };
-  }
-}
-
 /** Lien d'invitation : l'appli avec l'adresse de la bibliothèque partagée. */
 export function inviteLink() {
   const url = sharedState().url;
