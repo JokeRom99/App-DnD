@@ -72,6 +72,7 @@ export function mountFilters(host, cfg) {
     $('.count').textContent = count;
     $('[data-f=close]').textContent = `Voir ${count}`;
     $('.fpanel').hidden = !open;
+    host.closest('dialog')?.classList.toggle('filters-open', open);
     $('.factive').hidden = open || !active.length;
     $('.factive').innerHTML = active.map((g) => {
       const labels = g.options.filter((o) => sel[g.id].includes(o.v)).map((o) => o.short || o.label);

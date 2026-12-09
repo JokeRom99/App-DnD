@@ -5,8 +5,8 @@ export const CATEGORIES = {
   wondrous: 'Objet merveilleux', ring: 'Anneau', weapon: 'Arme', armor: 'Armure', potion: 'Potion',
   wand: 'Baguette', staff: 'Bâton', rod: 'Sceptre', scroll: 'Parchemin',
 };
-export const RARITIES = ['commun', 'peu commun', 'rare', 'très rare', 'légendaire', 'artéfact'];
-export const RARITY_LABELS = ['Commun', 'Peu commun', 'Rare', 'Très rare', 'Légendaire', 'Artéfact'];
+export const RARITIES = ['commun', 'peu commun', 'rare', 'très rare', 'légendaire', 'artéfact', 'variable'];
+export const RARITY_LABELS = ['Commun', 'Peu commun', 'Rare', 'Très rare', 'Légendaire', 'Artéfact', 'Variable'];
 export const MAX_ATTUNED = 3;
 
 const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

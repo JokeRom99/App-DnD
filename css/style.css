@@ -424,3 +424,6 @@ dialog.modal footer:has(> :nth-child(2):last-child) button { flex: 1; }
 /* Fenêtres avec saisie au clavier : en haut de l'écran */
 dialog.modal.with-input { margin-top: calc(.8rem + env(safe-area-inset-top)); margin-bottom: auto; }
 dialog.modal, dialog.modal form { max-height: 85dvh; }
+
+/* Panneau de filtres ouvert : on masque Ajouter / Annuler (on revient avec « Voir N ») */
+dialog.filters-open footer { display: none; }
