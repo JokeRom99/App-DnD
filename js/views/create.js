@@ -1,6 +1,6 @@
 // Assistant de création de personnage (niveau 1), étape par étape.
 import { DB, nm, ABILITIES, abbr, abilityName } from '../data.js';
-import { buildCharacter, mod, customRaceObject, log } from '../rules.js';
+import { buildCharacter, mod, customRaceObject, log, splitTraits } from '../rules.js';
 import { newId, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
 import { library, subracesFor, getItem } from '../library.js';
@@ -68,7 +68,7 @@ function raceObj() {
 }
 
 function subObj() {
-  if (st.subraceId === 'custom') return { custom: true, bonuses: st.customSubrace.bonuses, traits: [], choices: st.customSubrace.choices || [] };
+  if (st.subraceId === 'custom') return { custom: true, bonuses: st.customSubrace.bonuses, traits: [], choices: st.customSubrace.choices || [], speed: st.customSubrace.speed || null };
   return raceObj()?.subraces.find((s) => s.id === st.subraceId) || null;
 }
 
@@ -113,6 +113,29 @@ function stepRace() {
     <div class="pick-grid">${DB.races.map((x) => `<button class="pick ${x.id === st.raceId ? 'on' : ''}" data-race="${x.id}">${esc(nm(x))}</button>`).join('')}
       ${library().races.map((x) => `<button class="pick ${st.raceId === 'custom' && st.customRace.libId === x.id ? 'on' : ''}" data-librace="${x.id}">${esc(x.name)}<small>bibliothèque</small></button>`).join('')}
       <button class="pick ${st.raceId === 'custom' && !st.customRace.libId ? 'on' : ''}" data-race="custom">Personnalisée…</button></div>`;
+  if (st.raceId === 'custom' && st.customRace.libId) {
+    // Race de la bibliothèque : présentée comme une race du SRD (pas de formulaire à remplir)
+    const cr = st.customRace;
+    const r = raceObj();
+    const sub = subObj();
+    const bonus = { ...cr.bonuses };
+    if (sub) for (const [a, v] of Object.entries(sub.bonuses || {})) bonus[a] = (bonus[a] || 0) + Number(v || 0);
+    const bonusText = Object.entries(bonus).filter(([, v]) => v).map(([a, v]) => `${abbr(a)} ${signed(v)}`).join(', ');
+    const choice = r.bonusChoice?.flex ? '+2 et +1 (ou trois +1) au choix'
+      : r.bonusChoice ? `+${r.bonusChoice.amount} à ${r.bonusChoice.choose} caractéristiques au choix` : '';
+    const spd = sub?.speed || cr.speed;
+    return `${grid}<div class="card detail">
+      <h3>${esc(cr.name)}</h3>
+      <p><b>Caractéristiques :</b> ${[bonusText, choice].filter(Boolean).join(' + ') || '—'}</p>
+      <p><b>Vitesse :</b> ${spd} pieds (${Math.round(spd * 0.3)} m) · <b>Taille :</b> ${cr.size === 'Small' ? 'Petite' : 'Moyenne'}</p>
+      ${cr.languages ? `<p><b>Langues :</b> ${esc(cr.languages)}</p>` : ''}
+      ${libSubraceSelect(cr.libId, false)}
+      ${extrasHtml(r, sub)}
+      <h4>Traits raciaux</h4>
+      ${splitTraits(cr.desc, cr.name).filter((t) => !/^sous-races?$/i.test(t.en)).map((t) => details(t.en, t.desc)).join('') || '<p class="empty">Aucun trait décrit.</p>'}
+      ${st.subraceId === 'custom' && st.customSubrace.desc ? splitTraits(st.customSubrace.desc, st.customSubrace.name).map((t) => details(t.en, t.desc)).join('') : ''}
+    </div>`;
+  }
   if (st.raceId === 'custom') {
     const cr = st.customRace;
     return `${grid}<div class="card detail">
@@ -138,12 +161,14 @@ function stepRace() {
   const sub = subObj();
   const bonus = { ...r.bonuses };
   if (sub) for (const [a, v] of Object.entries(sub.bonuses)) bonus[a] = (bonus[a] || 0) + Number(v || 0);
+  const spd = sub?.speed || r.speed;
+  const libSub = st.subraceId === 'custom' && st.customSubrace.libId ? st.customSubrace : null;
   const bonusText = Object.entries(bonus).filter(([, v]) => v).map(([a, v]) => `${abbr(a)} ${signed(v)}`).join(', ') || '—';
   return `${grid}<div class="card detail">
       <h3>${esc(nm(r))}</h3>
       <p><b>Caractéristiques :</b> ${bonusText}
         ${r.bonusChoice ? ` + ${r.bonusChoice.amount} à ${r.bonusChoice.choose} caractéristiques au choix` : ''}</p>
-      <p><b>Vitesse :</b> ${r.speed} pieds (${Math.round(r.speed * 0.3)} m) · <b>Taille :</b> ${r.size === 'Small' ? 'Petite' : 'Moyenne'}</p>
+      <p><b>Vitesse :</b> ${spd} pieds (${Math.round(spd * 0.3)} m) · <b>Taille :</b> ${r.size === 'Small' ? 'Petite' : 'Moyenne'}</p>
       <p><b>Langues :</b> ${esc(r.languages.join(', '))}</p>
       <label class="field">Sous-race
         <select name="subrace">
@@ -152,7 +177,7 @@ function stepRace() {
           ${subracesFor(st.raceId).map((x) => `<option value="lib:${x.id}" ${st.subraceId === 'custom' && st.customSubrace.libId === x.id ? 'selected' : ''}>${esc(x.name)} (bibliothèque)</option>`).join('')}
           <option value="custom" ${st.subraceId === 'custom' && !st.customSubrace.libId ? 'selected' : ''}>Personnalisée…</option>
         </select></label>
-      ${st.subraceId === 'custom' ? `<div class="sub-custom">
+      ${st.subraceId === 'custom' && !libSub ? `<div class="sub-custom">
         <p class="hint">Le SRD ne contient qu'une sous-race par race. Saisis ici celle de tes livres
           (ex. : nain des montagnes, gnome des forêts, elfe des bois…).</p>
         <label class="field">Nom de la sous-race <input name="cs-name" value="${esc(st.customSubrace.name)}" placeholder="Ex. : Nain des montagnes"></label>
@@ -163,19 +188,20 @@ function stepRace() {
       ${extrasHtml(r, sub)}
       <h4>Traits raciaux</h4>
       ${[...r.traits, ...(sub?.traits || [])].map((t) => details(DB.traits[t].en, DB.traits[t].desc)).join('')}
+      ${libSub ? splitTraits(libSub.desc, libSub.name).map((t) => details(t.en, t.desc)).join('') : ''}
       ${details('Âge, alignement, taille', [r.info.age, r.info.alignment, r.info.size_description])}
     </div>`;
 }
 
 /** Sous-races de la bibliothèque rattachées à une race de la bibliothèque. */
-function libSubraceSelect(libId) {
+function libSubraceSelect(libId, withTraits = true) {
   const subs = libId ? library().subraces.filter((x) => x.raceId === libId) : [];
   if (!subs.length) return '';
   return `<label class="field">Sous-race
     <select name="subrace"><option value="">— choisir —</option>
       ${subs.map((x) => `<option value="lib:${x.id}" ${st.subraceId === 'custom' && st.customSubrace.libId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
     </select></label>
-    ${st.subraceId === 'custom' && st.customSubrace.desc ? details(st.customSubrace.name, st.customSubrace.desc.split('\n')) : ''}`;
+    ${withTraits && st.subraceId === 'custom' && st.customSubrace.desc ? splitTraits(st.customSubrace.desc, st.customSubrace.name).map((t) => details(t.en, t.desc)).join('') : ''}`;
 }
 
 /** Bonus raciaux au choix et choix propres à la race (type de dragon, outils…). */

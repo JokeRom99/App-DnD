@@ -207,13 +207,27 @@ export function currentFeatures(ch) {
   return list;
 }
 
+/** Découpe une description de la bibliothèque en traits : chaque ligne « **Nom.** texte » devient un trait. */
+export function splitTraits(desc, name) {
+  const out = [];
+  let intro = [];
+  for (const line of String(desc || '').split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const m = line.match(/^\*\*(.+?)\.?\*\*\.?\s*(.*)$/);
+    if (m) out.push({ en: m[1].replace(/\.$/, ''), desc: m[2] ? [m[2]] : [] });
+    else if (out.length) out[out.length - 1].desc.push(line);
+    else intro.push(line);
+  }
+  if (intro.length) out.unshift({ en: name, desc: intro });
+  return out;
+}
+
 export function raceTraits(ch) {
   const ids = [...(race(ch)?.traits || []), ...(subrace(ch)?.traits || [])];
   const list = ids.filter((id) => DB.traits[id]).map((id) => ({ id, ...DB.traits[id] }));
   const r = race(ch);
   const sr = subrace(ch);
-  if (r?.custom && r.desc) list.unshift({ id: 'custom-race', en: r.fr, desc: r.desc.split('\n') });
-  if (sr?.custom && sr.desc) list.push({ id: 'custom-subrace', en: sr.fr, desc: sr.desc.split('\n') });
+  if (r?.custom && r.desc) list.unshift(...splitTraits(r.desc, r.fr).filter((t) => !/^sous-races?$/i.test(t.en)).map((t, i) => ({ id: `custom-race-${i}`, ...t })));
+  if (sr?.custom && sr.desc) list.push(...splitTraits(sr.desc, sr.fr).map((t, i) => ({ id: `custom-subrace-${i}`, ...t })));
   for (const c of raceChoices(ch)) {
     const picked = c.options.find((o) => o.name === ch.raceChoices?.[c.name]);
     list.push({ id: `choice:${c.name}`, choice: c, picked: picked?.name || '', en: `${c.name} : ${picked?.name || 'à choisir'}`, desc: picked?.desc ? [picked.desc] : [] });
