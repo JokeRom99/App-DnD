@@ -3,7 +3,7 @@ import { DB, nm, ABILITIES, abbr, abilityName, spellLink } from '../data.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
-import { icon, heart, plate, crest, die, flameSep } from '../art.js';
+import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.js';
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
@@ -107,20 +107,20 @@ function tabCombat(ch) {
         <button class="good" data-act="heal">${icon('i-heal')}Soins</button>
         <button data-act="temp">${icon('i-shield')}PV temp.</button>
       </div>
-      ${down ? `<div class="death">
-        <span class="label">Jets contre la mort</span>
-        <div>Réussites ${pips('death', 'success', 3, ch.deathSaves.success)}</div>
-        <div>Échecs ${pips('death', 'fail', 3, ch.deathSaves.fail)}</div></div>` : ''}
     </section>
     <section class="emblems">
       <button class="tile ca" data-act="ac">${crest()}<span><span class="label">Classe d'armure</span><b>${R.armorClass(ch)}</b><small>${ch.ac == null ? 'sans armure' : 'toucher pour modifier'}</small></span></button>
       <div class="tile">${plate(11)}${icon('i-hourglass', 'wm br')}<span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
       <div class="tile">${plate(23)}${icon('i-wing', 'wm br')}<span class="label">Vitesse</span><b>${R.speed(ch)}</b><small>pieds · ${Math.round(R.speed(ch) * 0.3)} m</small></div>
-      <div class="tile">${plate(37)}${icon('i-laurel', 'wm mid')}<span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
+      <div class="tile">${plate(37)}${icon('i-laurel', 'wm br')}<span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
       <div class="tile">${plate(41)}${icon('i-eye', 'wm br')}<span class="label">Perception</span><b>${R.passivePerception(ch)}</b><small>passive</small></div>
       <button class="tile dv" data-act="hitdie" ${hdLeft <= 0 ? 'disabled' : ''} aria-label="Utiliser un dé de vie">${plate(59)}
-        <span class="txt"><span class="label">Dés de vie</span><b>${hdLeft} <i>/ ${ch.level}</i></b><small>d${c.hitDie} · toucher pour utiliser</small></span>
-        <span class="dice ${ch.level > 6 ? 'many' : ''}">${Array.from({ length: ch.level }, (_, i) => die(i, i >= hdLeft)).join('')}</span></button>
+        <span class="dv-head"><span class="label">Dés de vie</span><small>touche pour utiliser</small></span>
+        <span class="dice ${ch.level > 10 ? 'many' : ''}">${Array.from({ length: ch.level }, (_, i) => hitDie(c.hitDie, i, i >= hdLeft)).join('')}</span></button>
+      <div class="tile ds ${down ? 'live' : ''}">${plate(67)}
+        <span class="dv-head"><span class="label">Jets contre la mort</span><small>${down ? 'à terre : lance 1d20' : 'à 0 PV'}</small></span>
+        <span class="ds-rows">${[['success', 'Réussites', true], ['fail', 'Échecs', false]].map(([key, lab, ok]) => `<span class="ds-row"><span>${lab}</span>
+          ${[0, 1, 2].map((i) => `<button class="ds-mark" data-act="pip" data-kind="death" data-key="${key}" data-i="${i}" aria-label="${lab} ${i + 1}">${deathMark(ok, i < ch.deathSaves[key])}</button>`).join('')}</span>`).join('')}</span></div>
     </section>
     <section class="row">
       <button data-act="concentration">${icon('i-flame')}Test de concentration</button>

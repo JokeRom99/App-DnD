@@ -95,6 +95,44 @@ export const crest = () => `<svg class="plate" viewBox="0 0 100 130" preserveAsp
 
 const ROT = [-8, 5, -3, 11, -6, 7, -10, 3, 9, -4];
 /** Dé à six faces en perspective ; barré s'il est dépensé. */
+// Dé de vie selon la classe, dessiné d'après les formes classiques des dés de jeu de rôle :
+// face avant avec le grand chiffre, faces de côté avec de petits chiffres.
+const T = (x, y, txt, size, rot = 0, op = 1) =>
+  `<text x="${x}" y="${y}" font-size="${size}" opacity="${op}" text-anchor="middle" dominant-baseline="central"${rot ? ` transform="rotate(${rot} ${x} ${y})"` : ''}>${txt}</text>`;
+const DICE = {
+  6: { faces: [['M6 14 14 6H34L26 14Z', 1], ['M26 14 34 6V26L26 34Z', 2], ['M6 14H26V34H6Z', 0]],
+    nums: [[16, 24.5, '6', 13], [20, 10, '5', 5, 0, 0.6], [30.2, 20, '4', 5, 90, 0.6]] },
+  8: { faces: [['M20 3 35 12V28Z', 1], ['M20 3 5 12V28Z', 1], ['M5 28H35L20 37Z', 2], ['M20 3 35 28H5Z', 0]],
+    nums: [[20, 21.5, '8', 12], [31.5, 17.5, '5', 4.8, 62, 0.6], [8.5, 17.5, '1', 4.8, -62, 0.6], [20, 31.2, '7', 4.8, 180, 0.6]] },
+  10: { faces: [['M20 3 4 16 10 19Z', 1], ['M20 3 36 16 30 19Z', 1], ['M4 16V23L10 19Z', 2], ['M36 16V23L30 19Z', 2],
+    ['M10 19 4 23 20 37V28Z', 2], ['M30 19 36 23 20 37V28Z', 2], ['M20 3 30 19 20 28 10 19Z', 0]],
+    nums: [[20, 17.5, '10', 8.5], [13, 28.5, '3', 4.6, 35, 0.6], [27, 28.5, '7', 4.6, -35, 0.6]] },
+  12: { faces: [['M20 2 30.6 5.4 37.1 14.4 37.1 25.6 30.6 34.6 20 38 9.4 34.6 2.9 25.6 2.9 14.4 9.4 5.4Z', 2],
+    ['M20 11 28.6 17.2 25.3 27.3 14.7 27.3 11.4 17.2Z', 0]],
+    lines: 'M20 11V2M28.6 17.2 37.1 14.4M25.3 27.3 30.6 34.6M14.7 27.3 9.4 34.6M11.4 17.2 2.9 14.4',
+    nums: [[20, 19.8, '12', 9], [27.8, 8.6, '3', 4.6, 36, 0.6], [12.2, 8.6, '7', 4.6, -36, 0.6], [33.2, 24.5, '9', 4.6, 108, 0.6], [6.8, 24.5, '4', 4.6, -108, 0.6], [20, 33.5, '5', 4.6, 180, 0.6]] },
+};
+export function hitDie(sides, i, used) {
+  const d = DICE[sides];
+  if (!d) return die(i, used);
+  const c = used ? '#6a5040' : '#f0c45a';
+  const fills = used ? ['#2e221c', '#2a1b15', '#241914'] : ['#5a2c18', '#3a1d12', '#2a140c'];
+  return `<svg class="die" viewBox="0 0 40 40" style="transform:rotate(${ROT[i % ROT.length] / 2}deg)" aria-hidden="true">
+    <g stroke="${c}" stroke-width="1.3" stroke-linejoin="round">${d.faces.map(([p, k]) => `<path d="${p}" fill="${fills[k]}"/>`).join('')}</g>
+    ${d.lines ? `<path d="${d.lines}" stroke="${c}" stroke-width="1.2" fill="none"/>` : ''}
+    ${used ? '<path d="M9 12 31 32M31 12 9 32" stroke="#8c3a1a" stroke-width="1.8" stroke-linecap="round"/>'
+      : `<g fill="${c}" font-family="Cinzel, serif" font-weight="700">${d.nums.map((n) => T(...n)).join('')}</g>`}</svg>`;
+}
+/** Sceau de jet contre la mort : réussite (médaillon) ou échec (crâne). */
+export function deathMark(ok, on) {
+  if (ok) {
+    return `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="${on ? '#2f5a2a' : '#241512'}" stroke="${on ? '#9fd88a' : '#5a3a28'}" stroke-width="2"/>
+      <path d="M10 16.5 14.2 20.5 22.5 11.5" fill="none" stroke="${on ? '#e3f7c9' : '#5a3a28'}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  const f = on ? '#e9dcc4' : '#3a2620'; const e = on ? '#5a0f0a' : '#1e110d';
+  return `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C9 3 5 8 5 14c0 4 2 6.5 4 7.5V26h3v-2h2v2h4v-2h2v2h3v-4.5c2-1 4-3.5 4-7.5 0-6-4-11-11-11Z" fill="${f}" stroke="${on ? '#c0392b' : '#5a3a28'}" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="11.5" cy="14.5" r="3" fill="${e}"/><circle cx="20.5" cy="14.5" r="3" fill="${e}"/><path d="M16 18.5 14.5 21h3Z" fill="${e}"/></svg>`;
+}
 export function die(i, used) {
   const c = used ? '#6a5040' : '#f0c45a';
   return `<svg class="die" viewBox="0 0 40 40" style="transform:rotate(${ROT[i % ROT.length]}deg)" aria-hidden="true">

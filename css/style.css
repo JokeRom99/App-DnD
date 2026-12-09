@@ -228,28 +228,38 @@ details.rule p, details.rule li { font-size: .93rem; }
 .death > div { display: flex; align-items: center; justify-content: space-between; }
 
 /* Emblèmes : écu de la CA, plaques de pierre, dés de vie */
-.emblems { display: grid; grid-template-columns: 1.15fr 1fr 1fr; grid-auto-rows: minmax(104px, auto); gap: 10px; margin-bottom: 1rem; }
+.emblems { display: grid; grid-template-columns: 1.15fr 1fr 1fr; grid-auto-rows: minmax(82px, auto); gap: 10px; margin-bottom: 1rem; }
 .tile {
   position: relative; display: block; text-align: left; color: var(--text); padding: 10px 10px 8px;
   background: none; border: 0; border-radius: 0; min-height: 0; font: inherit; isolation: isolate;
 }
 .tile > svg.plate { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; filter: drop-shadow(0 4px 5px #5a3a1855); }
-.tile b { display: block; font-family: 'Cinzel', serif; font-size: 1.9rem; line-height: 1.05; color: #f7e2b5; margin-top: .3rem; }
+.tile b { display: block; font-family: 'Cinzel', serif; font-size: 1.65rem; line-height: 1.05; color: #f7e2b5; margin-top: .15rem; }
 .tile small { display: block; font-size: .74rem; color: #d9c2a0; line-height: 1.2; }
 .tile .wm { position: absolute; color: var(--ember); opacity: .55; z-index: -1; }
 .tile .wm.tr { right: 8px; top: 8px; width: 26px; height: 26px; }
-.tile .wm.br { right: 6px; bottom: 6px; width: 34px; height: 34px; }
-.tile .wm.mid { left: 50%; top: 32px; width: 54px; height: 54px; transform: translateX(-50%); opacity: .3; }
-.tile.ca { grid-row: span 2; display: grid; place-items: center; text-align: center; padding: 14px 10px 30px; }
+.tile .wm.br { right: 6px; bottom: 6px; width: 28px; height: 28px; }
+.tile .wm.mid { left: 50%; top: 24px; width: 46px; height: 46px; transform: translateX(-50%); opacity: .3; }
+.tile.ca { grid-row: span 2; display: grid; place-items: center; text-align: center; padding: 8px 10px 24px; }
 .tile.ca .label { color: var(--accent); }
-.tile.ca b { font-size: 3rem; }
-.tile.dv { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.tile.ca b { font-size: 2.6rem; }
+.tile.dv, .tile.ds { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 12px 24px; }
+.tile.dv { align-items: stretch; text-align: left; }
+.dv-head { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.dv-head small { color: var(--muted); }
 .tile.dv .txt { min-width: 7.5rem; }
 .tile.dv b i { font-style: normal; font-size: 1rem; color: var(--muted); }
-.tile.dv .dice { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; justify-content: flex-end; }
+.tile.dv .dice { display: flex; flex-wrap: wrap; gap: 4px; }
 .tile.dv .dice.many { gap: 4px; }
-.tile.dv .dice.many svg.die { width: 26px; height: 26px; }
-svg.die { width: 38px; height: 38px; }
+.tile.dv .dice.many svg.die { width: 30px; height: 30px; }
+.ds-rows { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
+.ds-row { display: flex; align-items: center; gap: 3px; font-size: .85rem; color: #d9c2a0; }
+.ds-row > span { margin-right: 5px; }
+.ds-mark { width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; background: none; border-radius: 50%; }
+.ds-mark svg { width: 100%; height: 100%; display: block; }
+.tile.ds:not(.live) .ds-rows { opacity: .55; }
+.tile.ds.live > svg.plate { filter: drop-shadow(0 0 8px #c0392b); }
+svg.die { width: 34px; height: 34px; }
 .spell-emblems { grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(86px, auto); }
 .spell-emblems .label { font-size: .64rem; letter-spacing: .03em; }
 .tile:disabled { opacity: 1; }
