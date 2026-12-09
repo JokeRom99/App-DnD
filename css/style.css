@@ -433,3 +433,7 @@ dialog.filters-open footer { display: none; }
   border: 1px dashed var(--line, #6b4a2b); border-radius: 8px; cursor: pointer; }
 .fall[hidden] { display: none; }
 .fall input { width: 1.2rem; height: 1.2rem; accent-color: var(--gold, #d9a441); }
+
+/* Barre « Filtres » fixée en haut de la fenêtre quand on fait défiler (pour refermer facilement) */
+.modal-body .fbar { position: sticky; top: 0; z-index: 2; margin: 0 -.7rem .5rem; padding: .45rem .7rem;
+  background: #261511; box-shadow: 0 6px 8px -6px rgb(0 0 0 / .6); }
