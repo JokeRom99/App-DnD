@@ -168,6 +168,19 @@ for s in load('Spells'):
         'conc': s['concentration'], 'ritual': s['ritual'],
         'desc': s['desc'], 'higher': s.get('higher_level', []),
     })
+# Erreurs de la base source, corrigées d'après le Manuel des joueurs (vérifiées avec la liste AideDD)
+SPELL_FIX = {
+    'create-food-and-water': {'classes': ['cleric', 'paladin']},
+    'divination': {'classes': ['cleric']},
+    'meld-into-stone': {'classes': ['cleric', 'druid']},
+    'faerie-fire': {'classes': ['bard', 'druid']},
+    'arcane-eye': {'classes': ['wizard']},
+    'mass-heal': {'school': 'evocation'},
+    'mass-cure-wounds': {'school': 'evocation'},
+    'revivify': {'school': 'necromancy'},
+}
+for s in spells:
+    s.update(SPELL_FIX.get(s['id'], {}))
 spells.sort(key=lambda s: (s['level'], s['en']))
 
 schools = {m['index']: fr('schools', m['index'], m['name']) for m in load('Magic-Schools')}
