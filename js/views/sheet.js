@@ -212,6 +212,15 @@ async function addItems(ch, update) {
         text: (it) => it.name,
         row: (it) => `<span>${esc(it.name)}${it.attunement ? ' <span class="tag">Harmo.</span>' : ''}${it.effects?.charges ? ` <span class="tag">${it.effects.charges} ch.</span>` : ''}</span>
           <small>${esc(CATEGORIES[it.category] || it.category || '')} · ${esc(it.rarity || '')}${it.srd ? ' · SRD' : ''}</small>`,
+        detail: (it) => {
+          const fx = effectText(it);
+          return `<dl class="meta"><dt>Type</dt><dd>${esc(CATEGORIES[it.category] || it.category || '')}${it.subtype ? ` (${esc(it.subtype)})` : ''}</dd>
+            <dt>Rareté</dt><dd>${esc(it.rarity || '')}</dd>
+            <dt>Harmonisation</dt><dd>${it.attunement ? `oui${it.attunementBy ? ` (${esc(it.attunementBy)})` : ''}` : 'non'}</dd>
+            ${it.effects?.charges ? `<dt>Charges</dt><dd>${it.effects.charges}${it.effects.recharge ? `, recharge ${esc(it.effects.recharge)}` : ''}</dd>` : ''}
+            ${fx ? `<dt>Sur la fiche</dt><dd>${esc(fx)}</dd>` : ''}</dl>
+            ${paragraphs(it.desc)}${it.link ? `<a class="more" href="${esc(it.link)}" target="_blank" rel="noopener">Plus d'infos (AideDD) ↗</a>` : ''}`;
+        },
         sorts: {
           name: (a, b) => a.name.localeCompare(b.name, 'fr'),
           rarity: (a, b) => rarityRank(a) - rarityRank(b) || a.name.localeCompare(b.name, 'fr'),
@@ -339,12 +348,13 @@ function spellItem(ch, s, prepares) {
   </li>`;
 }
 
-function spellMeta(s) {
+function spellMeta(s, desc = '') {
   return `<dl class="meta">
     <dt>École</dt><dd>${esc(DB.schools[s.school] || s.school)}</dd>
     <dt>Incantation</dt><dd>${esc(s.time)}</dd><dt>Portée</dt><dd>${esc(s.range)}</dd>
     <dt>Composantes</dt><dd>${esc(s.comp)}${s.material ? ` (${esc(s.material)})` : ''}</dd>
-    <dt>Durée</dt><dd>${s.conc ? `Concentration, ${esc(s.duration.charAt(0).toLowerCase() + s.duration.slice(1))}` : esc(s.duration)}</dd></dl>
+    <dt>Durée</dt><dd>${s.conc ? `Concentration, ${esc(s.duration.charAt(0).toLowerCase() + s.duration.slice(1))}` : esc(s.duration)}</dd>
+    ${desc ? `<dt>Classes</dt><dd>${esc(s.classes.map((c) => nm(DB.classById[c])).join(', '))}</dd>` : ''}</dl>${desc}
     ${s.higher.length ? `<p><b>Aux niveaux supérieurs.</b> ${esc(s.higher.join(' '))}</p>` : ''}
     ${s.src ? `<p class="hint">Source : ${esc(s.src)}</p>` : ''}`;
 }
@@ -374,6 +384,7 @@ async function addSpells(ch, update) {
         text: (s) => `${s.fr || ''} ${s.en}`,
         row: (s) => `<span>${esc(nm(s))}${s.conc ? ' <span class="tag">C</span>' : ''}${s.ritual ? ' <span class="tag">R</span>' : ''}</span>
           <small>${s.level ? `niv. ${s.level}` : 'tour'} · ${esc(DB.schools[s.school] || '')}${s.lib ? ' · bibliothèque' : ''}</small>`,
+        detail: (s) => `${spellMeta(s, paragraphs(s.desc))}<a class="more" href="${spellLink(s)}" target="_blank" rel="noopener">Plus d'infos (AideDD) ↗</a>`,
         sorts: { level: (a, b) => a.level - b.level || nm(a).localeCompare(nm(b), 'fr'), name: (a, b) => nm(a).localeCompare(nm(b), 'fr') },
         defaults: { sort: ['level'], level: [], cls: [ch.classId], other: ['hide'] },
         groups: [

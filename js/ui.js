@@ -92,6 +92,8 @@ export function modal({ title, body, buttons = [{ label: 'Fermer', value: null }
         <footer>${buttons.map((b, i) => `<button type="submit" value="${i}"
           class="${b.primary ? 'primary' : ''} ${b.danger ? 'danger' : ''}">${esc(b.label)}</button>`).join('')}</footer>
       </form>`;
+    // une fenêtre où l'on tape au clavier s'ouvre en haut de l'écran, pour ne pas être cachée par le clavier
+    if (dlg.querySelector('.modal-body input:not([type=checkbox]):not([type=radio]):not([type=file]), .modal-body textarea')) dlg.classList.add('with-input');
     document.body.append(dlg);
     let result = null;
     dlg.querySelector('form').addEventListener('submit', (e) => {

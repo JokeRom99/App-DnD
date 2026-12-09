@@ -13,6 +13,7 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
  *   items        éléments à proposer,
  *   text(item)   texte cherché par la recherche,
  *   row(item)    HTML d'une ligne (sans la case à cocher),
+ *   detail(item) HTML des détails, affichés par le bouton « + » à gauche,
  *   groups       [{ id, label, options: [{ v, label, short?, off? }], test(item, values), one?, keep? }]
  *                one : un seul choix toujours allumé (tri) ; keep : non mémorisé (ex. la classe du personnage),
  *   defaults     { [groupId]: [valeurs] },
@@ -29,6 +30,7 @@ export function mountFilters(host, cfg) {
   for (const g of cfg.groups) if (!g.keep && Array.isArray(saved[g.id])) sel[g.id] = valid(g, saved[g.id]);
   for (const g of cfg.groups) if (g.one && !sel[g.id].length) sel[g.id] = [g.options[0].v];
   const picked = new Set();
+  const opened = new Set();
   let open = false;
   let query = '';
 
@@ -78,8 +80,13 @@ export function mountFilters(host, cfg) {
     host.querySelectorAll('.fpanel [data-g]').forEach((b) => b.classList.toggle('on', sel[b.dataset.g].includes(b.dataset.v)));
     const pick = $('.spell-pick');
     pick.hidden = open;
-    pick.innerHTML = list.map((it) => `<label><input type="checkbox" value="${esc(it.id)}" ${picked.has(it.id) ? 'checked' : ''}>
-      ${cfg.row(it)}</label>`).join('') || `<p class="empty">Aucun ${cfg.noun[0]} ne correspond.</p>`;
+    pick.innerHTML = list.map((it) => {
+      const open = opened.has(it.id);
+      return `<div class="pick-row ${open ? 'open' : ''}">
+        <button type="button" class="xbtn" data-x="${esc(it.id)}" aria-expanded="${open}" aria-label="${open ? 'Masquer' : 'Voir'} les détails">${open ? '−' : '+'}</button>
+        <label>${cfg.row(it)}<input type="checkbox" value="${esc(it.id)}" ${picked.has(it.id) ? 'checked' : ''}></label>
+        ${open ? `<div class="xdet">${cfg.detail(it)}</div>` : ''}</div>`;
+    }).join('') || `<p class="empty">Aucun ${cfg.noun[0]} ne correspond.</p>`;
   };
 
   host.addEventListener('input', (e) => { if (e.target.name === 'q') { query = e.target.value; draw(); } });
@@ -90,6 +97,14 @@ export function mountFilters(host, cfg) {
   host.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.x !== undefined) {
+      const id = b.dataset.x;
+      if (opened.has(id)) opened.delete(id); else opened.add(id);
+      const y = $('.spell-pick').scrollTop;
+      draw();
+      $('.spell-pick').scrollTop = y;
+      return;
+    }
     if (b.dataset.f === 'toggle' || b.dataset.f === 'close') open = !open && b.dataset.f === 'toggle';
     else if (b.dataset.f === 'reset') Object.assign(sel, initial());
     else if (b.dataset.clear) sel[b.dataset.clear] = [];
