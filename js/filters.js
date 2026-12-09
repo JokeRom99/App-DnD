@@ -19,6 +19,7 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
  *   defaults     { [groupId]: [valeurs] },
  *   sorts        { [valeur du groupe « sort »]: (a, b) => nombre },
  *   noun         ['sort', 'sorts'], placeholder,
+ *   selectAll    true : case « Tout cocher » pour la liste affichée,
  * }
  * Renvoie { picked() } : identifiants cochés.
  */
@@ -33,11 +34,13 @@ export function mountFilters(host, cfg) {
   const opened = new Set();
   let open = false;
   let query = '';
+  let shown = [];
 
   host.innerHTML = `
     <input type="search" class="search" placeholder="${esc(cfg.placeholder)}" name="q">
     <div class="fbar"><button type="button" class="fbtn" data-f="toggle"></button><span class="count"></span></div>
     <div class="factive"></div>
+    ${cfg.selectAll ? '<label class="fall"><input type="checkbox" name="all"><span></span></label>' : ''}
     <div class="fpanel" hidden>
       <p class="fnote">Touche un bouton pour l'activer, retouche-le pour l'éteindre. Rubrique sans bouton allumé = tout afficher.</p>
       ${cfg.groups.map((g) => `<h4>${esc(g.label)}</h4><div class="chips">${g.options.map((o) => `<button type="button" class="chip"
@@ -63,8 +66,19 @@ export function mountFilters(host, cfg) {
     try { localStorage.setItem(STORE, JSON.stringify(all)); } catch { /* stockage plein : tant pis */ }
   };
 
+  const syncAll = () => {
+    const box = host.querySelector('input[name=all]');
+    if (!box) return;
+    const n = shown.filter((it) => picked.has(it.id)).length;
+    box.checked = shown.length > 0 && n === shown.length;
+    box.indeterminate = n > 0 && n < shown.length;
+    box.nextElementSibling.textContent = `Tout cocher (${shown.length} ${shown.length > 1 ? cfg.noun[1] : cfg.noun[0]})`;
+    box.parentElement.hidden = open || !shown.length;
+  };
+
   const draw = () => {
     const list = result();
+    shown = list;
     const n = list.length;
     const count = `${n} ${n > 1 ? cfg.noun[1] : cfg.noun[0]}`;
     const active = cfg.groups.filter(isActive);
@@ -88,12 +102,20 @@ export function mountFilters(host, cfg) {
         <label>${cfg.row(it)}<input type="checkbox" value="${esc(it.id)}" ${picked.has(it.id) ? 'checked' : ''}></label>
         ${open ? `<div class="xdet">${cfg.detail(it)}</div>` : ''}</div>`;
     }).join('') || `<p class="empty">Aucun ${cfg.noun[0]} ne correspond.</p>`;
+    syncAll();
   };
 
   host.addEventListener('input', (e) => { if (e.target.name === 'q') { query = e.target.value; draw(); } });
   host.addEventListener('change', (e) => {
     const c = e.target;
-    if (c.type === 'checkbox' && c.closest('.spell-pick')) { if (c.checked) picked.add(c.value); else picked.delete(c.value); }
+    if (c.name === 'all') {
+      for (const it of shown) if (c.checked) picked.add(it.id); else picked.delete(it.id);
+      host.querySelectorAll('.spell-pick input[type=checkbox]').forEach((x) => { x.checked = c.checked; });
+      syncAll();
+    } else if (c.type === 'checkbox' && c.closest('.spell-pick')) {
+      if (c.checked) picked.add(c.value); else picked.delete(c.value);
+      syncAll();
+    }
   });
   host.addEventListener('click', (e) => {
     const b = e.target.closest('button');

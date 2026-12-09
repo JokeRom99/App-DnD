@@ -10,7 +10,7 @@ import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.j
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
-  ['combat', 'Combat'], ['carac', 'Caracs'], ['sorts', 'Sorts'], ['capacites', 'Capacités'], ['notes', 'Notes'], ['suivi', 'Suivi'],
+  ['combat', 'Combat'], ['sorts', 'Sorts'], ['capacites', 'Capacités'], ['carac', 'Caracs'], ['notes', 'Notes'], ['suivi', 'Suivi'],
 ];
 const LEVEL_NAMES = ['Tours de magie', 'Niveau 1', 'Niveau 2', 'Niveau 3', 'Niveau 4', 'Niveau 5', 'Niveau 6', 'Niveau 7', 'Niveau 8', 'Niveau 9'];
 
@@ -380,6 +380,7 @@ async function addSpells(ch, update) {
     buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
     onOpen: (d) => {
       ctl = mountFilters(d.querySelector('.filtered'), {
+        selectAll: true,
         key: 'spells', items, noun: ['sort', 'sorts'], placeholder: 'Rechercher un sort (FR ou EN)…',
         text: (s) => `${s.fr || ''} ${s.en}`,
         row: (s) => `<span>${esc(nm(s))}${s.conc ? ' <span class="tag">C</span>' : ''}${s.ritual ? ' <span class="tag">R</span>' : ''}</span>
