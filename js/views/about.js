@@ -1,6 +1,7 @@
 // Réglages, licence et sources.
 import { settings, saveSettings } from '../store.js';
 import { toast } from '../ui.js';
+import { APP_VERSION } from '../version.js';
 
 export function renderAbout(app) {
   const s = settings();
@@ -46,6 +47,7 @@ export function renderAbout(app) {
         <p class="hint">Application non officielle, sans lien avec Wizards of the Coast.
           Dungeons &amp; Dragons est une marque de Wizards of the Coast.</p>
       </section>
+      <p class="app-version">Version ${APP_VERSION}</p>
     </main>`;
   app.querySelectorAll('input[name=lang]').forEach((input) => input.addEventListener('change', () => {
     saveSettings({ ...settings(), lang: input.value });

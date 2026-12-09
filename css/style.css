@@ -407,3 +407,4 @@ dialog.modal footer:has(> :nth-child(2):last-child) button { flex: 1; }
 .mi-tog .chip { width: auto; min-height: 32px; padding: .1rem .55rem; font-size: .8rem; }
 .mi .fx { color: var(--accent); }
 .mi.inactive summary { opacity: .7; }
+.app-version { text-align: center; font-size: .75rem; color: var(--muted); opacity: .8; margin: 1.2rem 0 .4rem; }
