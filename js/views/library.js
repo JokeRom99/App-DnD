@@ -1,6 +1,7 @@
 // Bibliothèque : sous-classes, races et sous-races personnalisées (saisie, copier-coller, partage).
 import { DB, nm, ABILITIES, abbr } from '../data.js';
-import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary } from '../library.js';
+import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary, isShared, overridesShared,
+  sharedState, sharedCount, setSharedUrl, refreshShared, inviteLink } from '../library.js';
 import { parseSubclasses, parseRace, guessClass } from '../importer.js';
 import { esc, toast, confirmBox, download } from '../ui.js';
 
@@ -31,12 +32,13 @@ function renderList(app) {
   app.innerHTML = `${topbar('Bibliothèque', '#/')}
     <main class="page">
       <p class="hint">Tes contenus personnalisés (tirés de tes livres ou inventés), proposés ensuite à la création
-        et à la montée de niveau. Ils restent sur ce téléphone : exporte-les pour les partager avec tes joueurs.</p>
+        et à la montée de niveau.</p>
+      ${sharedCard()}
       <a class="button primary block lib-paste" href="#/biblio/coller">📋 Coller un texte (page web, PDF…)</a>
       ${Object.keys(LABELS).map((kind) => `<section class="card">
         <h3>${LABELS[kind]}</h3>
         ${lib[kind].length ? `<ul class="char-list">${lib[kind].map((x) => `<li><a class="char-card" href="#/biblio/${kind}/${x.id}">
-          <span class="char-name">${esc(x.name)}</span><span class="char-sub">${esc(sub(kind, x))}</span></a></li>`).join('')}</ul>`
+          <span class="char-name">${esc(x.name)}${isShared(kind, x.id) ? ' <small class="lib-tag">partagée</small>' : overridesShared(kind, x.id) ? ' <small class="lib-tag mod">modifiée ici</small>' : ''}</span><span class="char-sub">${esc(sub(kind, x))}</span></a></li>`).join('')}</ul>`
           : '<p class="empty">Aucune pour l\'instant.</p>'}
         <a class="button block" href="#/biblio/${kind}/nouveau">＋ ${ONE[kind]}</a>
       </section>`).join('')}
@@ -48,6 +50,7 @@ function renderList(app) {
         </div>
       </section>
     </main>`;
+  bindShared(app, () => renderList(app));
   app.querySelector('#lib-export').addEventListener('click', () => {
     download(`bibliotheque-dnd-${new Date().toISOString().slice(0, 10)}.json`, libraryPayload());
   });
@@ -60,6 +63,65 @@ function renderList(app) {
       renderList(app);
     } catch {
       toast('Fichier illisible : ce n\'est pas un export de bibliothèque');
+    }
+  });
+}
+
+// --- Bibliothèque partagée ----------------------------------------------------------------
+
+function sharedCard() {
+  const st = sharedState();
+  if (!st.url) {
+    return `<section class="card shared-card">
+      <h3>Bibliothèque partagée</h3>
+      <p class="hint">Le MJ dépose l'export de sa bibliothèque en ligne (par exemple dans un Gist secret de GitHub).
+        Colle son adresse ici : l'appli la relit à chaque ouverture et se met à jour toute seule.</p>
+      <label class="field">Adresse du fichier <input name="shared-url" type="url" inputmode="url" placeholder="https://gist.github.com/…"></label>
+      <button class="block" id="shared-connect">Se connecter</button>
+    </section>`;
+  }
+  const when = st.fetchedAt ? new Date(st.fetchedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais';
+  return `<section class="card shared-card">
+      <h3>Bibliothèque partagée</h3>
+      <p><b>${sharedCount()}</b> élément(s) · mise à jour : ${esc(when)}</p>
+      ${st.error ? `<p class="error">Dernière mise à jour impossible : ${esc(st.error)}. La copie précédente reste utilisée.</p>` : ''}
+      <p class="hint shared-url">${esc(st.url)}</p>
+      <div class="row two">
+        <button id="shared-refresh">Mettre à jour</button>
+        <button id="shared-invite">Lien d'invitation</button>
+      </div>
+      <button class="link" id="shared-off">Se déconnecter de cette bibliothèque</button>
+    </section>`;
+}
+
+function bindShared(app, redraw) {
+  const run = async (promise, okText) => {
+    const r = await promise;
+    toast(r.ok ? okText(r) : r.error);
+    redraw();
+  };
+  app.querySelector('#shared-connect')?.addEventListener('click', async () => {
+    const v = app.querySelector('[name=shared-url]').value;
+    try {
+      await run(setSharedUrl(v), (r) => `Bibliothèque partagée : ${r.count} élément(s)`);
+    } catch (err) { toast(err.message); }
+  });
+  app.querySelector('#shared-refresh')?.addEventListener('click', () =>
+    run(refreshShared(), (r) => (r.changed ? `Mise à jour : ${r.count} élément(s)` : 'Déjà à jour')));
+  app.querySelector('#shared-invite')?.addEventListener('click', async () => {
+    const link = inviteLink();
+    try {
+      if (navigator.share) await navigator.share({ title: 'Compagnon D&D', text: 'Notre bibliothèque de jeu', url: link });
+      else { await navigator.clipboard.writeText(link); toast('Lien copié : envoie-le à tes joueurs'); }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      prompt('Copie ce lien et envoie-le à tes joueurs :', link);
+    }
+  });
+  app.querySelector('#shared-off')?.addEventListener('click', async () => {
+    if (await confirmBox('Se déconnecter', 'Les éléments de la bibliothèque partagée disparaîtront de cet appareil. Les personnages déjà créés gardent leur copie.', 'Se déconnecter', true)) {
+      await setSharedUrl('');
+      redraw();
     }
   });
 }
@@ -216,7 +278,8 @@ function renderEditor(app, kind, id) {
       <label class="field">Nom <input name="name" value="${esc(item.name)}"></label>
       ${fields}
       <button class="primary block" id="save">Enregistrer</button>
-      ${isNew ? '' : '<button class="danger block" id="delete">Supprimer</button>'}
+      ${isNew || isShared(kind, id) ? '' : `<button class="danger block" id="delete">${overridesShared(kind, id) ? 'Revenir à la version partagée' : 'Supprimer'}</button>`}
+      ${isShared(kind, id) ? '<p class="hint">Élément de la bibliothèque partagée : si tu le modifies, ta version ne vaut que sur cet appareil.</p>' : ''}
       <p class="hint">Un personnage qui utilise déjà cet élément garde sa propre copie : modifier ou supprimer
         ici ne change pas les fiches existantes.</p>
     </main>`;
@@ -279,7 +342,8 @@ function renderEditor(app, kind, id) {
   });
 
   main.querySelector('#delete')?.addEventListener('click', async () => {
-    if (await confirmBox('Supprimer', `Supprimer « ${item.name} » de la bibliothèque ?`, 'Supprimer', true)) {
+    const back = overridesShared(kind, item.id);
+    if (await confirmBox(back ? 'Version partagée' : 'Supprimer', back ? `Oublier tes modifications de « ${item.name} » ?` : `Supprimer « ${item.name} » de la bibliothèque ?`, back ? 'Oublier' : 'Supprimer', true)) {
       removeItem(kind, item.id);
       location.hash = '#/biblio';
     }

@@ -8,6 +8,8 @@ import { renderHistory } from './views/history.js';
 import { renderAbout } from './views/about.js';
 import { renderLibrary } from './views/library.js';
 import { installSprite } from './art.js';
+import { sharedState, setSharedUrl, refreshShared, takeInvite } from './library.js';
+import { toast } from './ui.js';
 
 const app = document.getElementById('app');
 installSprite();
@@ -33,6 +35,21 @@ async function route() {
   }
 }
 
+/** Bibliothèque partagée : invitation (?bib=…) puis mise à jour à chaque ouverture, sans bloquer l'affichage. */
+async function syncShared() {
+  const invite = takeInvite();
+  let r;
+  try {
+    if (invite) r = await setSharedUrl(invite);
+    else if (sharedState().url) r = await refreshShared();
+  } catch (err) { r = { ok: false, error: err.message }; }
+  if (!r) return;
+  if (invite) toast(r.ok ? `Bibliothèque partagée ajoutée : ${r.count} élément(s)` : `Invitation : ${r.error}`);
+  // Redessine seulement les écrans sans saisie en cours.
+  const screen = location.hash.replace(/^#\/?/, '').split('/')[0];
+  if ((invite || r.changed) && (screen === '' || screen === 'biblio') && !location.hash.match(/biblio\/[a-z]+\/./)) route();
+}
+
 async function start() {
   try {
     await loadData();
@@ -42,6 +59,7 @@ async function start() {
   }
   window.addEventListener('hashchange', route);
   route();
+  syncShared();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
 

@@ -373,3 +373,8 @@ dialog.modal footer:has(> :nth-child(2):last-child) button { flex: 1; }
 .feature-edit { border-top: 1px solid var(--line); padding-top: .8rem; margin-top: .4rem; }
 .radio.inline { display: inline-flex; padding: 0; }
 .subclass-pick .radio small { margin-left: .3rem; }
+/* Bibliothèque partagée */
+.lib-tag { font-family: 'Alegreya', serif; font-weight: 400; font-size: .72rem; color: #7cc4f0; border: 1px solid #7cc4f055; border-radius: 99px; padding: 0 .45rem; margin-left: .3rem; text-transform: none; letter-spacing: 0; }
+.lib-tag.mod { color: var(--accent); border-color: #f0c45a55; }
+.shared-url { word-break: break-all; font-size: .75rem; }
+.shared-card .row.two { margin: .4rem 0; }

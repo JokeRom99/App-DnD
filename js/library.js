@@ -1,35 +1,85 @@
-// Bibliothèque de contenus personnalisés (sous-classes, races, sous-races), enregistrée sur l'appareil.
+// Bibliothèque de contenus personnalisés (sous-classes, races, sous-races, historiques).
+// Deux sources, fusionnées :
+//  - la bibliothèque locale, saisie ou importée sur cet appareil ;
+//  - la bibliothèque partagée, un fichier JSON en ligne (ex. : Gist secret du MJ) relu à chaque ouverture.
+// Un élément local de même identifiant qu'un élément partagé le remplace sur cet appareil.
 import { newId } from './store.js';
 
 const KEY = 'dndc.library.v1';
+const SHARED_KEY = 'dndc.sharedlib.v1';
 export const KINDS = ['subclasses', 'races', 'subraces', 'backgrounds'];
 
-let cache = null;
+let local = null;
+let shared = null;
+let merged = null;
 
-export function library() {
-  if (!cache) {
-    try { cache = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { cache = {}; }
-    for (const k of KINDS) cache[k] ||= [];
+const emptyLib = () => Object.fromEntries(KINDS.map((k) => [k, []]));
+const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'fr');
+
+function localLib() {
+  if (!local) {
+    try { local = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { local = {}; }
+    for (const k of KINDS) if (!Array.isArray(local[k])) local[k] = [];
   }
-  return cache;
+  return local;
 }
 
-function persist() { localStorage.setItem(KEY, JSON.stringify(library())); }
+/** État de la bibliothèque partagée : { url, lib, fetchedAt, error }. */
+export function sharedState() {
+  if (!shared) {
+    try { shared = JSON.parse(localStorage.getItem(SHARED_KEY)) || {}; } catch { shared = {}; }
+    shared.lib = cleanLib(shared.lib || {});
+  }
+  return shared;
+}
+
+function saveShared() {
+  localStorage.setItem(SHARED_KEY, JSON.stringify(sharedState()));
+  merged = null;
+}
+
+/** Contenu fusionné (partagé + local), trié par nom. */
+export function library() {
+  if (!merged) {
+    const sh = sharedState().lib;
+    const loc = localLib();
+    merged = emptyLib();
+    for (const k of KINDS) {
+      const localIds = new Set(loc[k].map((x) => x.id));
+      merged[k] = [...sh[k].filter((x) => !localIds.has(x.id)), ...loc[k]].sort(byName);
+    }
+  }
+  return merged;
+}
+
+function persist() {
+  localStorage.setItem(KEY, JSON.stringify(localLib()));
+  merged = null;
+}
 
 export function getItem(kind, id) { return library()[kind].find((x) => x.id === id) || null; }
 
+/** L'élément vient-il de la bibliothèque partagée (et n'est pas remplacé sur cet appareil) ? */
+export function isShared(kind, id) {
+  return sharedState().lib[kind].some((x) => x.id === id) && !localLib()[kind].some((x) => x.id === id);
+}
+/** L'élément local remplace-t-il un élément partagé ? */
+export function overridesShared(kind, id) {
+  return sharedState().lib[kind].some((x) => x.id === id) && localLib()[kind].some((x) => x.id === id);
+}
+
 export function saveItem(kind, item) {
-  const list = library()[kind];
+  const list = localLib()[kind];
   if (!item.id) item.id = newId();
   const i = list.findIndex((x) => x.id === item.id);
   if (i >= 0) list[i] = item; else list.push(item);
-  list.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  list.sort(byName);
   persist();
   return item;
 }
 
 export function removeItem(kind, id) {
-  library()[kind] = library()[kind].filter((x) => x.id !== id);
+  localLib()[kind] = localLib()[kind].filter((x) => x.id !== id);
   persist();
 }
 
@@ -40,18 +90,125 @@ export function libraryPayload(lib = library()) {
   return JSON.stringify({ app: 'dnd-companion', kind: 'library', version: 1, exportedAt: new Date().toISOString(), library: lib }, null, 2);
 }
 
-/** Importe un fichier de bibliothèque. Un élément de même identifiant est mis à jour. Renvoie le nombre d'éléments. */
-export function importLibrary(text) {
-  const data = JSON.parse(text);
-  const lib = data.library || data;
-  if (!KINDS.some((k) => Array.isArray(lib[k]))) throw new Error('Fichier non reconnu');
-  let n = 0;
+/** Ne garde que des éléments valides (objet avec un nom) dans chaque liste. */
+function cleanLib(lib) {
+  const out = emptyLib();
   for (const k of KINDS) {
-    for (const item of lib[k] || []) {
-      if (!item || !item.name) continue;
-      saveItem(k, item);
-      n++;
+    const seen = new Set();
+    for (const item of Array.isArray(lib[k]) ? lib[k] : []) {
+      if (!item || typeof item !== 'object' || !item.name) continue;
+      if (!item.id) item.id = `${k}-${String(item.name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      if (k === 'subclasses' && !Array.isArray(item.features)) item.features = [];
+      out[k].push(item);
     }
   }
+  return out;
+}
+
+function parseLibrary(text) {
+  const data = JSON.parse(text);
+  const lib = data && (data.library || data);
+  if (!lib || !KINDS.some((k) => Array.isArray(lib[k]))) throw new Error('Fichier non reconnu');
+  return cleanLib(lib);
+}
+
+/** Importe un fichier de bibliothèque dans la bibliothèque locale. Un élément de même identifiant est mis à jour. */
+export function importLibrary(text) {
+  const lib = parseLibrary(text);
+  let n = 0;
+  for (const k of KINDS) for (const item of lib[k]) { saveItem(k, item); n++; }
   return n;
 }
+
+// --- Bibliothèque partagée ----------------------------------------------------------------
+
+/**
+ * Adresse à lire. Une page de Gist (gist.github.com/…) devient son adresse « raw », sans numéro de
+ * version, pour toujours lire la dernière version.
+ */
+export function normalizeSharedUrl(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  let u;
+  try { u = new URL(s); } catch { throw new Error('Adresse invalide'); }
+  if (u.protocol !== 'https:') throw new Error('L\'adresse doit commencer par https://');
+  if (u.hostname === 'gist.github.com') {
+    const [user, id] = u.pathname.split('/').filter(Boolean);
+    if (!user || !id) throw new Error('Adresse de Gist incomplète');
+    return `https://gist.githubusercontent.com/${user}/${id}/raw`;
+  }
+  if (u.hostname === 'gist.githubusercontent.com') {
+    // …/raw/<version>/<fichier> → …/raw/<fichier> : toujours la dernière version
+    u.pathname = u.pathname.replace(/\/raw\/[0-9a-f]{40}(\/|$)/, '/raw$1');
+    u.search = '';
+  }
+  return u.toString();
+}
+
+export function sharedCount() {
+  const lib = sharedState().lib;
+  return KINDS.reduce((n, k) => n + lib[k].length, 0);
+}
+
+/**
+ * Relit la bibliothèque partagée. En cas d'échec (hors connexion…), la dernière copie reçue est gardée.
+ * Renvoie { ok, changed, count, error }.
+ */
+export async function refreshShared() {
+  const st = sharedState();
+  if (!st.url) return { ok: false, changed: false, count: 0, error: 'Aucune bibliothèque partagée' };
+  try {
+    const sep = st.url.includes('?') ? '&' : '?';
+    const res = await fetch(`${st.url}${sep}t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status === 404 ? 'Fichier introuvable (404) : vérifie l\'adresse' : `Erreur ${res.status}`);
+    const lib = parseLibrary(await res.text());
+    const before = JSON.stringify(st.lib);
+    st.lib = lib;
+    st.fetchedAt = new Date().toISOString();
+    st.error = '';
+    saveShared();
+    return { ok: true, changed: before !== JSON.stringify(lib), count: sharedCount(), error: '' };
+  } catch (err) {
+    st.error = err instanceof SyntaxError ? 'Le fichier en ligne n\'est pas un export de bibliothèque valide'
+      : err.message === 'Fichier non reconnu' ? 'Le fichier en ligne n\'est pas un export de bibliothèque'
+        : /fetch|network|load/i.test(err.message) ? 'Pas de connexion, ou adresse injoignable' : err.message;
+    saveShared();
+    return { ok: false, changed: false, count: sharedCount(), error: st.error };
+  }
+}
+
+/** Branche l'appareil sur une bibliothèque partagée (adresse vide : débranche). */
+export async function setSharedUrl(raw) {
+  const url = normalizeSharedUrl(raw);
+  const st = sharedState();
+  if (!url) {
+    shared = { lib: emptyLib() };
+    saveShared();
+    return { ok: true, changed: true, count: 0, error: '' };
+  }
+  if (url !== st.url) { st.url = url; st.lib = emptyLib(); st.fetchedAt = ''; }
+  return refreshShared();
+}
+
+/** Lien d'invitation : l'appli avec l'adresse de la bibliothèque partagée. */
+export function inviteLink() {
+  const url = sharedState().url;
+  if (!url) return '';
+  return `${location.origin}${location.pathname}?bib=${encodeURIComponent(url)}`;
+}
+
+/** Au démarrage : lit une invitation (?bib=…) dans l'adresse de la page, puis l'efface de l'adresse. */
+export function takeInvite() {
+  const params = new URLSearchParams(location.search);
+  const bib = params.get('bib');
+  if (!bib) return null;
+  params.delete('bib');
+  const rest = params.toString();
+  history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+  return bib;
+}
+
+/** Pour les tests : oublie les copies en mémoire. */
+export function resetLibraryCache() { local = null; shared = null; merged = null; }

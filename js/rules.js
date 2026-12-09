@@ -197,6 +197,8 @@ export function featuresAtLevel(ch, level, sc = subclass(ch)) {
       if (Number(f.level) === level) out.push({ id: `custom-${i}`, level, sub: true, custom: true, name: f.name, desc: f.desc });
     });
   }
+  // « Monastic Tradition feature », etc. : simple renvoi vers la sous-classe, inutile quand elle donne déjà sa capacité
+  if (out.some((f) => f.sub)) return out.filter((f) => f.sub || !(/-improvement-\d+$/.test(f.id) && !/ability-score/.test(f.id)));
   return out;
 }
 
