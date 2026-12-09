@@ -24,7 +24,7 @@ function renderList(app) {
   const lib = library();
   const sub = (kind, item) => {
     if (kind === 'subclasses') return `${nm(DB.classById[item.classId])} · ${item.features.length} capacité(s)`;
-    if (kind === 'subraces') return item.raceId ? nm(DB.raceById[item.raceId]) : 'toutes races';
+    if (kind === 'subraces') return item.raceId ? (nm(DB.raceById[item.raceId]) || getItem('races', item.raceId)?.name || '?') : 'toutes races';
     return Object.entries(item.bonuses || {}).filter(([, v]) => v).map(([k, v]) => `${abbr(k)} ${v > 0 ? '+' : ''}${v}`).join(', ') || '—';
   };
   app.innerHTML = `${topbar('Bibliothèque', '#/')}
@@ -71,7 +71,8 @@ function classOptions(selected) {
 
 function raceOptions(selected, withAll) {
   return `${withAll ? `<option value="" ${!selected ? 'selected' : ''}>Toutes les races</option>` : ''}
-    ${DB.races.map((r) => `<option value="${r.id}" ${r.id === selected ? 'selected' : ''}>${esc(nm(r))}</option>`).join('')}`;
+    ${DB.races.map((r) => `<option value="${r.id}" ${r.id === selected ? 'selected' : ''}>${esc(nm(r))}</option>`).join('')}
+    ${library().races.map((r) => `<option value="${r.id}" ${r.id === selected ? 'selected' : ''}>${esc(r.name)} (bibliothèque)</option>`).join('')}`;
 }
 
 function renderPaste(app) {
@@ -190,7 +191,14 @@ function renderEditor(app, kind, id) {
         <label class="field">Taille <select name="size"><option value="Medium">Moyenne</option>
           <option value="Small" ${item.size === 'Small' ? 'selected' : ''}>Petite</option></select></label></div>
         <label class="field">Langues <input name="languages" value="${esc(item.languages || '')}"></label>` : ''}
-      <label class="field">Description et traits <textarea name="desc" rows="10">${esc(toLines(item.desc))}</textarea></label>`;
+      ${kind === 'subraces' ? `<label class="field">Vitesse si elle change (pieds, facultatif)
+        <input type="number" inputmode="numeric" name="speed" value="${item.speed || ''}"></label>` : ''}
+      <label class="field">Description et traits <textarea name="desc" rows="10">${esc(toLines(item.desc))}</textarea></label>
+      <label class="field">Choix à faire à la création (facultatif)
+        <textarea name="choices" rows="6" placeholder="# Ascendance draconique&#10;- Rouge : feu, souffle en cône&#10;- Bleu : foudre, souffle en ligne">${esc(choicesToText(item.choices))}</textarea></label>
+      <p class="hint">Une ligne « # Nom du choix », puis une ligne « - Option : description » par option.</p>
+      ${item.bonusChoice ? `<p class="hint">Bonus de caractéristiques au choix : ${item.bonusChoice.flex ? '+2/+1 ou +1/+1/+1'
+        : `+${item.bonusChoice.amount || 1} à ${item.bonusChoice.choose}`} (conservé).</p>` : ''}`;
   }
 
   app.innerHTML = `${topbar(isNew ? `Nouvelle ${ONE[kind]}` : item.name, '#/biblio')}
@@ -235,7 +243,11 @@ function renderEditor(app, kind, id) {
     } else {
       out.bonuses = readBonuses(main);
       out.desc = main.querySelector('[name=desc]').value.trim();
-      if (kind === 'subraces') out.raceId = main.querySelector('[name=raceId]').value || null;
+      if (kind === 'subraces') {
+        out.raceId = main.querySelector('[name=raceId]').value || null;
+        out.speed = parseInt(main.querySelector('[name=speed]').value, 10) || null;
+      }
+      out.choices = textToChoices(main.querySelector('[name=choices]').value);
       if (kind === 'races') {
         out.speed = parseInt(main.querySelector('[name=speed]').value, 10) || 30;
         out.size = main.querySelector('[name=size]').value;
@@ -254,4 +266,22 @@ function renderEditor(app, kind, id) {
       location.hash = '#/biblio';
     }
   });
+}
+
+/** Choix raciaux <-> texte éditable (« # Choix » puis « - Option : description »). */
+function choicesToText(choices = []) {
+  return (choices || []).map((c) => [`# ${c.name}`, ...c.options.map((o) => `- ${o.name}${o.desc ? ` : ${o.desc}` : ''}`)].join('\n')).join('\n\n');
+}
+
+function textToChoices(text) {
+  const out = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (line.startsWith('#')) out.push({ name: line.replace(/^#+\s*/, ''), options: [] });
+    else if (line.startsWith('-') && out.length) {
+      const [name, ...rest] = line.replace(/^-\s*/, '').split(' : ');
+      out[out.length - 1].options.push({ name: name.trim(), desc: rest.join(' : ').trim() });
+    }
+  }
+  return out.filter((c) => c.name && c.options.length);
 }

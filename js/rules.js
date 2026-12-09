@@ -16,6 +16,8 @@ export function customRaceObject(cr) {
     id: 'custom', en: name, fr: name, custom: true,
     speed: cr.speed || 30, size: cr.size || 'Medium', bonuses: cr.bonuses || {},
     languages: cr.languages ? [cr.languages] : [], traits: [], subraces: [], desc: cr.desc || '',
+    bonusChoice: cr.bonusChoice ? { amount: 1, from: ABILITIES, ...cr.bonusChoice } : null,
+    extraSkills: cr.extraSkills || 0, choices: cr.choices || [],
   };
 }
 
@@ -24,7 +26,7 @@ export function subrace(ch) {
   if (ch.subraceId === 'custom') {
     const cs = ch.customSubrace || {};
     const name = cs.name || 'Sous-race personnalisée';
-    return { id: 'custom', en: name, fr: name, custom: true, bonuses: cs.bonuses || {}, traits: [], desc: cs.desc || '' };
+    return { id: 'custom', en: name, fr: name, custom: true, bonuses: cs.bonuses || {}, traits: [], desc: cs.desc || '', choices: cs.choices || [], speed: cs.speed || null };
   }
   return race(ch)?.subraces.find((s) => s.id === ch.subraceId) || null;
 }
@@ -126,7 +128,7 @@ export function defaultAC(ch) {
 export function armorClass(ch) { return ch.ac ?? defaultAC(ch); }
 
 export function speed(ch) {
-  let s = race(ch)?.speed ?? 30;
+  let s = subrace(ch)?.speed || (race(ch)?.speed ?? 30);
   const cs = levelEntry(ch).cs || {};
   if (ch.classId === 'monk') s += cs.unarmored_movement || 0;
   if (ch.classId === 'barbarian' && ch.level >= 5) s += 10;
@@ -212,7 +214,16 @@ export function raceTraits(ch) {
   const sr = subrace(ch);
   if (r?.custom && r.desc) list.unshift({ id: 'custom-race', en: r.fr, desc: r.desc.split('\n') });
   if (sr?.custom && sr.desc) list.push({ id: 'custom-subrace', en: sr.fr, desc: sr.desc.split('\n') });
+  for (const c of raceChoices(ch)) {
+    const picked = c.options.find((o) => o.name === ch.raceChoices?.[c.name]);
+    list.push({ id: `choice:${c.name}`, choice: c, picked: picked?.name || '', en: `${c.name} : ${picked?.name || 'à choisir'}`, desc: picked?.desc ? [picked.desc] : [] });
+  }
   return list;
+}
+
+/** Choix à faire pour la race et la sous-race (ex. : type de dragon de l'ascendance draconique). */
+export function raceChoices(ch) {
+  return [...(race(ch)?.choices || []), ...(subrace(ch)?.choices || [])];
 }
 
 /**

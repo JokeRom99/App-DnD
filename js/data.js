@@ -13,7 +13,31 @@ export async function loadData() {
   DB.spellById = Object.fromEntries(DB.spells.map((s) => [s.id, s]));
   DB.conditionById = Object.fromEntries(DB.conditions.map((c) => [c.id, c]));
   DB.abilityById = Object.fromEntries(DB.abilities.map((a) => [a.id, a]));
+  addRaceChoices();
   return DB;
+}
+
+/** Choix proposés à la création pour certaines races du SRD. */
+function addRaceChoices() {
+  const line = 'ligne de 1,50 × 9 m (JdS de Dex)';
+  const cone = (save) => `cône de 4,50 m (JdS de ${save})`;
+  const dragons = [
+    ['Blanc', 'froid', cone('Con')], ['Bleu', 'foudre', line], ['Noir', 'acide', line], ['Rouge', 'feu', cone('Dex')],
+    ['Vert', 'poison', cone('Con')], ['Airain', 'feu', line], ['Argent', 'froid', cone('Con')], ['Bronze', 'foudre', line],
+    ['Cuivre', 'acide', line], ['Or', 'feu', cone('Dex')],
+  ];
+  if (DB.raceById.dragonborn) {
+    DB.raceById.dragonborn.choices = [{
+      name: 'Ascendance draconique',
+      options: dragons.map(([n, dmg, area]) => ({ name: n, desc: `Dégâts de ${dmg} : souffle en ${area}, résistance aux dégâts de ${dmg}.` })),
+    }];
+  }
+  if (DB.raceById.dwarf) {
+    DB.raceById.dwarf.choices = [{
+      name: "Maîtrise d'outils",
+      options: ['Outils de forgeron', 'Matériel de brasseur', 'Outils de maçon'].map((n) => ({ name: n, desc: `Vous maîtrisez : ${n.toLowerCase()}.` })),
+    }];
+  }
 }
 
 /** Nom d'un élément selon la langue choisie (français si disponible). */

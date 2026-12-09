@@ -294,7 +294,10 @@ function tabFeatures(ch) {
     </section>
     <section class="card">
       <h3>Traits raciaux</h3>
-      ${R.raceTraits(ch).map((t) => rule(esc(t.en), t.desc)).join('') || '<p class="empty">Aucun trait particulier.</p>'}
+      ${R.raceTraits(ch).map((t) => (t.choice ? rule(esc(t.en), t.desc, `<label class="field">Changer
+        <select name="rchoice" data-key="${esc(t.choice.name)}"><option value="">— choisir —</option>
+          ${t.choice.options.map((o) => `<option value="${esc(o.name)}" ${o.name === t.picked ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>`)
+        : rule(esc(t.en), t.desc))).join('') || '<p class="empty">Aucun trait particulier.</p>'}
     </section>
     ${bg ? `<section class="card"><h3>Historique : ${esc(nm(bg))}</h3>${rule(esc(bg.feature.name), bg.feature.desc)}</section>` : ''}
     <p class="hint">Les descriptions détaillées sont en anglais pour l'instant (traduction à venir).</p>`;
@@ -581,6 +584,13 @@ async function onClick(e, ch, update) {
 
 function onChange(e, ch, update) {
   const t = e.target;
+  if (t.name === 'rchoice' && t.value) {
+    update(() => {
+      ch.raceChoices = { ...(ch.raceChoices || {}), [t.dataset.key]: t.value };
+      R.log(ch, `${t.dataset.key} : ${t.value}.`);
+    });
+    return;
+  }
   if (t.dataset.base) {
     const v = parseInt(t.value, 10);
     const a = t.dataset.base;
