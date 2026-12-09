@@ -48,7 +48,7 @@ export function background(ch) {
     const cb = ch.customBackground || {};
     const name = cb.name || 'Historique personnalisé';
     return { id: 'custom', en: name, fr: name, custom: true, skills: cb.skills || [],
-      feature: { name: 'Description', desc: cb.desc ? cb.desc.split('\n') : [] } };
+      feature: { name: cb.featureName ? `Description · ${cb.featureName}` : 'Description', desc: cb.desc ? cb.desc.split('\n') : [] } };
   }
   return DB.backgroundById[ch.backgroundId] || null;
 }

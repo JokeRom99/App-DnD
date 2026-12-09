@@ -4,8 +4,8 @@ import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary }
 import { parseSubclasses, parseRace, guessClass } from '../importer.js';
 import { esc, toast, confirmBox, download } from '../ui.js';
 
-const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races' };
-const ONE = { subclasses: 'sous-classe', races: 'race', subraces: 'sous-race' };
+const LABELS = { subclasses: 'Sous-classes', races: 'Races', subraces: 'Sous-races', backgrounds: 'Historiques' };
+const ONE = { subclasses: 'Nouvelle sous-classe', races: 'Nouvelle race', subraces: 'Nouvelle sous-race', backgrounds: 'Nouvel historique' };
 
 export function renderLibrary(app, parts) {
   const [, a, b] = parts;
@@ -24,6 +24,7 @@ function renderList(app) {
   const lib = library();
   const sub = (kind, item) => {
     if (kind === 'subclasses') return `${nm(DB.classById[item.classId])} · ${item.features.length} capacité(s)`;
+    if (kind === 'backgrounds') return (item.skillChoice ? `2 parmi ${item.skillChoice.from.length} compétences` : (item.skills || []).map((s) => nm(DB.skillById[s])).join(', ')) || '—';
     if (kind === 'subraces') return item.raceId ? (nm(DB.raceById[item.raceId]) || getItem('races', item.raceId)?.name || '?') : 'toutes races';
     return Object.entries(item.bonuses || {}).filter(([, v]) => v).map(([k, v]) => `${abbr(k)} ${v > 0 ? '+' : ''}${v}`).join(', ') || '—';
   };
@@ -37,7 +38,7 @@ function renderList(app) {
         ${lib[kind].length ? `<ul class="char-list">${lib[kind].map((x) => `<li><a class="char-card" href="#/biblio/${kind}/${x.id}">
           <span class="char-name">${esc(x.name)}</span><span class="char-sub">${esc(sub(kind, x))}</span></a></li>`).join('')}</ul>`
           : '<p class="empty">Aucune pour l\'instant.</p>'}
-        <a class="button block" href="#/biblio/${kind}/nouveau">＋ Nouvelle ${ONE[kind]}</a>
+        <a class="button block" href="#/biblio/${kind}/nouveau">＋ ${ONE[kind]}</a>
       </section>`).join('')}
       <section class="card muted">
         <h3>Partager</h3>
@@ -177,7 +178,16 @@ function renderEditor(app, kind, id) {
   </div>`;
 
   let fields = '';
-  if (kind === 'subclasses') {
+  if (kind === 'backgrounds') {
+    const from = item.skillChoice?.from;
+    fields = `<fieldset><legend>${from ? 'Compétences proposées (le joueur en choisit 2)' : '2 compétences maîtrisées'}</legend>
+        <div class="chips">${DB.skills.map((s) => `<label class="chip"><input type="checkbox" name="bgskill" value="${s.id}"
+          ${(from || item.skills || []).includes(s.id) ? 'checked' : ''}> ${esc(nm(s))}</label>`).join('')}</div></fieldset>
+      <label class="field">Nom de la capacité <input name="feature" value="${esc(item.feature || '')}"></label>
+      <label class="field">Description, équipement, capacité, personnalité
+        <textarea name="desc" rows="12">${esc(toLines(item.desc))}</textarea></label>
+      <p class="hint">Coche exactement 2 compétences, ou davantage si le joueur doit choisir parmi une liste.</p>`;
+  } else if (kind === 'subclasses') {
     fields = `<label class="field">Classe <select name="classId">${classOptions(item.classId)}</select></label>
       <label class="field">Présentation <textarea name="desc" rows="4">${esc(toLines(item.desc))}</textarea></label>
       <h3>Capacités</h3>
@@ -201,7 +211,7 @@ function renderEditor(app, kind, id) {
         : `+${item.bonusChoice.amount || 1} à ${item.bonusChoice.choose}`} (conservé).</p>` : ''}`;
   }
 
-  app.innerHTML = `${topbar(isNew ? `Nouvelle ${ONE[kind]}` : item.name, '#/biblio')}
+  app.innerHTML = `${topbar(isNew ? ONE[kind] : item.name, '#/biblio')}
     <main class="page">
       <label class="field">Nom <input name="name" value="${esc(item.name)}"></label>
       ${fields}
@@ -236,7 +246,15 @@ function renderEditor(app, kind, id) {
     const name = main.querySelector('[name=name]').value.trim();
     if (!name) { toast('Donne un nom.'); return; }
     const out = { ...item, name };
-    if (kind === 'subclasses') {
+    if (kind === 'backgrounds') {
+      const picked = [...main.querySelectorAll('[name=bgskill]:checked')].map((i) => i.value);
+      if (picked.length < 2) { toast('Coche au moins 2 compétences.'); return; }
+      if (picked.length === 2) { out.skills = picked; delete out.skillChoice; } else { out.skills = []; out.skillChoice = { choose: 2, from: picked }; }
+      out.feature = main.querySelector('[name=feature]').value.trim();
+      out.desc = main.querySelector('[name=desc]').value.trim();
+      delete out.features;
+      delete out.bonuses;
+    } else if (kind === 'subclasses') {
       out.classId = main.querySelector('[name=classId]').value;
       out.desc = fromLines(main.querySelector('[name=desc]').value);
       out.features = collectFeatures().sort((a, b) => a.level - b.level);

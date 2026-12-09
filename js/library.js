@@ -2,7 +2,7 @@
 import { newId } from './store.js';
 
 const KEY = 'dndc.library.v1';
-export const KINDS = ['subclasses', 'races', 'subraces'];
+export const KINDS = ['subclasses', 'races', 'subraces', 'backgrounds'];
 
 let cache = null;
 

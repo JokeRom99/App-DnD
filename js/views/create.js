@@ -232,20 +232,27 @@ function stepBackground() {
       ${details(`Aptitude : ${b.feature.name}`, b.feature.desc)}
     </div>`;
   } else if (st.backgroundId === 'custom') {
-    detail = `<div class="card detail">
+    const cb = st.customBg;
+    detail = cb.libId ? `<div class="card detail">
+      <h3>${esc(cb.name)}</h3>
+      <fieldset><legend>${cb.skillFrom ? '2 compétences au choix' : 'Compétences'}</legend>
+        ${skillChips('bgskill', cb.skills, cb.skillFrom || DB.skills.map((s) => s.id))}</fieldset>
+      ${details(cb.featureName ? `Description et capacité : ${cb.featureName}` : 'Description', cb.desc.split('\n'))}
+    </div>` : `<div class="card detail">
       <h3>Historique personnalisé</h3>
       <p class="hint">Le SRD ne contient qu'un historique (Acolyte). Pour un autre historique de tes livres,
         indique son nom, ses deux compétences et sa description.</p>
-      <label class="field">Nom de l'historique <input name="bgname" value="${esc(st.customBg.name)}" placeholder="Ex. : Soldat"></label>
-      <fieldset><legend>2 compétences</legend>${skillChips('bgskill', st.customBg.skills, DB.skills.map((s) => s.id))}</fieldset>
+      <label class="field">Nom de l'historique <input name="bgname" value="${esc(cb.name)}" placeholder="Ex. : Soldat"></label>
+      <fieldset><legend>2 compétences</legend>${skillChips('bgskill', cb.skills, DB.skills.map((s) => s.id))}</fieldset>
       <label class="field">Description, aptitude, équipement
-        <textarea name="bgdesc" rows="6" placeholder="Ex. : Grade militaire : …">${esc(st.customBg.desc)}</textarea></label>
+        <textarea name="bgdesc" rows="6" placeholder="Ex. : Grade militaire : …">${esc(cb.desc)}</textarea></label>
     </div>`;
   }
   return `<p>Choisis l'historique (le passé) de ton personnage :</p>
     <div class="pick-grid">
       ${DB.backgrounds.map((x) => `<button class="pick ${x.id === st.backgroundId ? 'on' : ''}" data-bg="${x.id}">${esc(nm(x))}</button>`).join('')}
-      <button class="pick ${st.backgroundId === 'custom' ? 'on' : ''}" data-bg="custom">Personnalisé…</button>
+      ${library().backgrounds.map((x) => `<button class="pick ${st.backgroundId === 'custom' && st.customBg.libId === x.id ? 'on' : ''}" data-libbg="${x.id}">${esc(x.name)}<small>bibliothèque</small></button>`).join('')}
+      <button class="pick ${st.backgroundId === 'custom' && !st.customBg.libId ? 'on' : ''}" data-bg="custom">Personnalisé…</button>
     </div>${detail}`;
 }
 
@@ -591,7 +598,16 @@ function bind(app) {
         st.flex = { mode: '21', two: '', one: '', three: [] };
       }
       redraw();
+    } else if (b.dataset.libbg) {
+      const item = getItem('backgrounds', b.dataset.libbg);
+      st.backgroundId = 'custom';
+      st.customBg = { libId: item.id, name: item.name, skills: [...(item.skills || [])], desc: item.desc || '',
+        skillFrom: item.skillChoice?.from || null, featureName: item.feature || '' };
+      st.classSkills = st.classSkills.filter((s) => !bgSkills().includes(s));
+      st.inventory = undefined;
+      redraw();
     } else if (b.dataset.bg) {
+      if (b.dataset.bg === 'custom' && st.customBg.libId) st.customBg = { name: '', skills: [], desc: '' };
       st.backgroundId = b.dataset.bg;
       st.classSkills = st.classSkills.filter((s) => !bgSkills().includes(s));
       st.inventory = undefined;

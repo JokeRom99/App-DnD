@@ -26,7 +26,12 @@ export function paragraphs(list) {
   };
   for (const raw of list) {
     for (const line of String(raw).split('\n')) {
-      if (line.trim().startsWith('|')) { table.push(line.trim()); continue; }
+      if (line.trim().startsWith('|')) {
+        // Une ligne |---| après des lignes de données : la ligne précédente est l'en-tête d'une nouvelle table.
+        if (/^\|\s*-/.test(line.trim()) && table.length > 2) { const head = table.pop(); flushTable(); table.push(head); }
+        table.push(line.trim());
+        continue;
+      }
       flushTable();
       if (!line.trim()) continue;
       if (line.startsWith('- ') || line.startsWith('* ')) {
