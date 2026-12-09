@@ -5,8 +5,9 @@ import { library } from './library.js';
 export let DB = null;
 
 export async function loadData() {
-  const res = await fetch('data/srd-2014.json');
+  const [res, resFr] = await Promise.all([fetch('data/srd-2014.json'), fetch('data/srd-2014-fr.json').catch(() => null)]);
   DB = await res.json();
+  const fr = resFr?.ok ? await resFr.json().catch(() => null) : null;
   DB.classById = Object.fromEntries(DB.classes.map((c) => [c.id, c]));
   DB.raceById = Object.fromEntries(DB.races.map((r) => [r.id, r]));
   DB.backgroundById = Object.fromEntries(DB.backgrounds.map((b) => [b.id, b]));
@@ -15,7 +16,39 @@ export async function loadData() {
   DB.conditionById = Object.fromEntries(DB.conditions.map((c) => [c.id, c]));
   DB.abilityById = Object.fromEntries(DB.abilities.map((a) => [a.id, a]));
   addRaceChoices();
+  if (fr) prepareFrench(fr);
+  applyLang();
   return DB;
+}
+
+// --- Traduction française des textes du SRD (capacités, traits, états, races, historique, classes) ---
+// Chaque élément traduit garde ses deux versions ; applyLang() met en place celle de la langue choisie.
+const I18N = [];
+function bilingual(obj, frFields) {
+  if (!obj || !frFields) return;
+  const en = Object.fromEntries(Object.keys(frFields).map((k) => [k, obj[k]]));
+  I18N.push({ obj, en, fr: frFields });
+}
+function prepareFrench(fr) {
+  for (const [id, name] of Object.entries(fr.spellNames || {})) if (DB.spellById[id] && !DB.spellById[id].fr) DB.spellById[id].fr = name;
+  for (const [id, f] of Object.entries(fr.features || {})) bilingual(DB.features[id], { en: f.fr, desc: f.desc });
+  for (const [id, t] of Object.entries(fr.traits || {})) bilingual(DB.traits[id], { en: t.fr, desc: t.desc });
+  for (const [id, desc] of Object.entries(fr.conditions || {})) bilingual(DB.conditionById[id], { desc });
+  for (const [id, r] of Object.entries(fr.races || {})) {
+    bilingual(DB.raceById[id], { info: r.info, languages: r.languages });
+    for (const [sid, desc] of Object.entries(r.subraces || {})) bilingual(DB.raceById[id]?.subraces.find((x) => x.id === sid), { desc });
+  }
+  for (const [id, b] of Object.entries(fr.backgrounds || {})) bilingual(DB.backgroundById[id], b);
+  for (const [id, c] of Object.entries(fr.classes || {})) {
+    const { subclassDesc, subclassFlavor, ...rest } = c;
+    bilingual(DB.classById[id], rest);
+    if (subclassDesc) bilingual(DB.classById[id]?.subclass, { desc: subclassDesc, flavor: subclassFlavor });
+  }
+}
+/** Met les textes du SRD dans la langue choisie (à rappeler quand la langue change). */
+export function applyLang() {
+  const french = settings().lang !== 'en';
+  for (const x of I18N) Object.assign(x.obj, french ? x.fr : x.en);
 }
 
 /** Choix proposés à la création pour certaines races du SRD. */

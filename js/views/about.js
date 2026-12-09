@@ -2,6 +2,7 @@
 import { settings, saveSettings } from '../store.js';
 import { toast } from '../ui.js';
 import { APP_VERSION } from '../version.js';
+import { applyLang } from '../data.js';
 
 export function renderAbout(app) {
   const s = settings();
@@ -18,8 +19,8 @@ export function renderAbout(app) {
           <label><input type="radio" name="lang" value="fr" ${s.lang !== 'en' ? 'checked' : ''}> Français</label>
           <label><input type="radio" name="lang" value="en" ${s.lang === 'en' ? 'checked' : ''}> English</label>
         </div>
-        <p class="hint">Les descriptions des capacités sont encore en anglais. Celles des sorts sont en français
-          si ta bibliothèque contient leur traduction.</p>
+        <p class="hint">En français, les capacités de classe, les traits raciaux, les états et l'équipement sont traduits.
+          Les descriptions des sorts sont en français si ta bibliothèque contient leur traduction.</p>
       </section>
       <section class="card">
         <h3>Sorts</h3>
@@ -42,6 +43,8 @@ export function renderAbout(app) {
           <a href="https://creativecommons.org/licenses/by/4.0/legalcode" target="_blank" rel="noopener">Creative Commons Attribution 4.0 International</a>.</p>
         <p>Données structurées issues du projet
           <a href="https://github.com/5e-bits/5e-database" target="_blank" rel="noopener">5e-bits/5e-database</a> (licence MIT).</p>
+        <p>Les textes français des capacités, traits, états, races et classes sont une traduction libre du SRD 5.1
+          réalisée pour cette application, modifiée par rapport à l'original et diffusée sous la même licence CC-BY 4.0.</p>
         <p>Les liens « Plus d'infos » renvoient vers <a href="https://www.aidedd.org/" target="_blank" rel="noopener">AideDD</a>,
           un site indépendant ; son contenu n'est pas copié dans l'application.</p>
         <p class="hint">Application non officielle, sans lien avec Wizards of the Coast.
@@ -51,6 +54,7 @@ export function renderAbout(app) {
     </main>`;
   app.querySelectorAll('input[name=lang]').forEach((input) => input.addEventListener('change', () => {
     saveSettings({ ...settings(), lang: input.value });
+    applyLang();
     toast('Langue enregistrée');
   }));
   app.querySelector('input[name=tasha]').addEventListener('change', (e) => {

@@ -78,7 +78,7 @@ export function parseEquipment(desc) {
   if (parts.length < 3) return null;
   const opts = [];
   for (let i = 1; i < parts.length; i += 2) {
-    opts.push({ key: parts[i], text: parts[i + 1].replace(/,?\s*(or|and)?\s*$/i, '').trim() });
+    opts.push({ key: parts[i], text: parts[i + 1].replace(/,?\s*(or|and|ou|et)?\s*$/i, '').trim() });
   }
   return opts;
 }
