@@ -78,7 +78,7 @@ export function renderLevelUp(app, id) {
       </section>
       ${spellNotes.length ? `<section class="card"><h3>Magie</h3><ul>${spellNotes.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
         <p class="hint">Ajoute tes nouveaux sorts dans l'onglet Sorts après la montée de niveau.</p></section>` : ''}
-      ${target ? '' : `<p class="hint">La version actuelle du personnage (niveau ${ch.level}) sera conservée dans l'historique.</p>`}
+      ${target ? '' : `<p class="hint confirm-hint">La version actuelle du personnage (niveau ${ch.level}) sera conservée dans l'historique.</p>`}
       <button class="primary block" id="confirm">${target && N < target ? `Valider le niveau ${N} › niveau ${N + 1}` : `Passer au niveau ${N}`}</button>
     </main>`;
 

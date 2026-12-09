@@ -32,7 +32,7 @@ function renderList(app) {
     <main class="page">
       <p class="hint">Tes contenus personnalisés (tirés de tes livres ou inventés), proposés ensuite à la création
         et à la montée de niveau. Ils restent sur ce téléphone : exporte-les pour les partager avec tes joueurs.</p>
-      <a class="button primary block" href="#/biblio/coller">📋 Coller un texte (page web, PDF…)</a>
+      <a class="button primary block lib-paste" href="#/biblio/coller">📋 Coller un texte (page web, PDF…)</a>
       ${Object.keys(LABELS).map((kind) => `<section class="card">
         <h3>${LABELS[kind]}</h3>
         ${lib[kind].length ? `<ul class="char-list">${lib[kind].map((x) => `<li><a class="char-card" href="#/biblio/${kind}/${x.id}">

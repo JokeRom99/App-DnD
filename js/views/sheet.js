@@ -114,10 +114,10 @@ function tabCombat(ch) {
     </section>
     <section class="emblems">
       <button class="tile ca" data-act="ac">${crest()}<span><span class="label">Classe d'armure</span><b>${R.armorClass(ch)}</b><small>${ch.ac == null ? 'sans armure' : 'toucher pour modifier'}</small></span></button>
-      <div class="tile">${plate(11)}${icon('i-hourglass', 'wm tr')}<span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
+      <div class="tile">${plate(11)}${icon('i-hourglass', 'wm br')}<span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
       <div class="tile">${plate(23)}${icon('i-wing', 'wm br')}<span class="label">Vitesse</span><b>${R.speed(ch)}</b><small>pieds · ${Math.round(R.speed(ch) * 0.3)} m</small></div>
       <div class="tile">${plate(37)}${icon('i-laurel', 'wm mid')}<span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
-      <div class="tile">${plate(41)}${icon('i-eye', 'wm tr')}<span class="label">Perception</span><b>${R.passivePerception(ch)}</b><small>passive</small></div>
+      <div class="tile">${plate(41)}${icon('i-eye', 'wm br')}<span class="label">Perception</span><b>${R.passivePerception(ch)}</b><small>passive</small></div>
       <button class="tile dv" data-act="hitdie" ${hdLeft <= 0 ? 'disabled' : ''} aria-label="Utiliser un dé de vie">${plate(59)}
         <span class="txt"><span class="label">Dés de vie</span><b>${hdLeft} <i>/ ${ch.level}</i></b><small>d${c.hitDie} · toucher pour utiliser</small></span>
         <span class="dice ${ch.level > 6 ? 'many' : ''}">${Array.from({ length: ch.level }, (_, i) => die(i, i >= hdLeft)).join('')}</span></button>
