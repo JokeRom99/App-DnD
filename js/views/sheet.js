@@ -10,7 +10,7 @@ import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.j
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
-  ['combat', 'Combat'], ['sorts', 'Sorts'], ['capacites', 'Capacités'], ['carac', 'Caracs'], ['notes', 'Notes'], ['suivi', 'Suivi'],
+  ['combat', 'Combat'], ['capacites', 'Capacités'], ['sorts', 'Sorts'], ['carac', 'Caracs'], ['notes', 'Notes'], ['suivi', 'Suivi'],
 ];
 const LEVEL_NAMES = ['Tours de magie', 'Niveau 1', 'Niveau 2', 'Niveau 3', 'Niveau 4', 'Niveau 5', 'Niveau 6', 'Niveau 7', 'Niveau 8', 'Niveau 9'];
 
