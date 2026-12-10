@@ -1,5 +1,5 @@
 // Sorts accordés par la race ou la sous-classe (SRD 5.1) : ajoutés tout seuls à la liste de sorts.
-import { DB, nm, spellById } from './data.js';
+import { DB, nm, spellById, spellList } from './data.js';
 import * as R from './rules.js';
 
 // [niveau de classe, sorts] — sorts de domaine, de serment et de cercle : toujours préparés
@@ -46,6 +46,99 @@ export function grantedSpells(ch) {
     if (ch.level >= 5) add('darkness', 'Héritage infernal', { ability: 'cha', note: '1 fois par repos long' });
   }
   if (ch.subraceId === 'high-elf' && ch.raceChoices?.[HIGH_ELF_KEY]) add(ch.raceChoices[HIGH_ELF_KEY], 'Tour de magie de haut-elfe', { ability: 'int' });
+  // bibliothèque : sous-classe, race et sous-race lues dans leur texte
+  if (ch.subclassId === 'custom' && ch.customSubclass) {
+    for (const g of subclassTextSpells(ch.customSubclass, ch.classId)) if (ch.level >= g.level) add(g.id, g.src, { always: g.always });
+  }
+  for (const r of [ch.raceId === 'custom' ? ch.customRace : null, ch.subraceId === 'custom' ? ch.customSubrace : null]) {
+    if (!r?.desc) continue;
+    for (const g of raceTextSpells(r.desc)) if (ch.level >= g.level) add(g.id, g.src, { ability: g.ability, note: g.note });
+  }
+  return out;
+}
+
+// --- Lecture des sorts dans les textes de la bibliothèque --------------------------------------
+
+const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, "'").toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').trim();
+let index = null;
+let indexSize = -1;
+/** Noms de sorts (français et anglais, SRD et bibliothèque) → sort. */
+function spellIndex() {
+  const list = spellList();
+  if (index && indexSize === list.length) return index;
+  index = new Map();
+  for (const sp of list) for (const n of [sp.fr, sp.en, nm(sp)]) if (n && !index.has(fold(n))) index.set(fold(n), sp);
+  indexSize = list.length;
+  return index;
+}
+const clean = (n) => fold(n).replace(/[*_]/g, '').replace(/\s*\(.*$/, '').replace(/[.;:!]+$/, '').trim();
+/** Le sort dont le nom est exactement ce texte. */
+function exact(name) { return spellIndex().get(clean(name)) || null; }
+/** Le sort dont le nom commence ce texte (le plus long). */
+function startsWith(text) {
+  const t = fold(text).replace(/[*_]/g, '');
+  let best = null;
+  for (const [n, sp] of spellIndex()) {
+    if (n.length > (best?.[0].length || 0) && t.startsWith(n) && !/[a-z]/.test(t.charAt(n.length))) best = [n, sp];
+  }
+  return best?.[1] || null;
+}
+const PREPARED_CLASSES = ['cleric', 'druid', 'paladin'];
+/** Sorts d'une sous-classe de la bibliothèque : tableaux « Niveau de … | Sorts » et phrases « le sort mineur … ». */
+export function subclassTextSpells(sc, classId) {
+  const out = [];
+  const src = sc.name || 'Sous-classe';
+  for (const f of sc.features || []) {
+    const text = [f.desc].flat().join('\n');
+    const ft = fold(text);
+    // liste « étendue » (occultiste) : des choix possibles, pas des sorts connus
+    if (/liste (de sorts )?etendue|ajoutez les sorts suivants a la liste|choisir parmi une liste/.test(ft) || /etendue/.test(fold(f.name))) continue;
+    let table = false;
+    for (const line of text.split('\n')) {
+      if (/^\s*\|.*niveau.*\|.*sorts?/i.test(fold(line))) { table = true; continue; }
+      const m = table && line.match(/^\s*\|\s*(\d+)\s*(?:er|e|eme|ème)?\s*\|\s*([^|]+)\|/i);
+      if (!m) continue;
+      // « mythes et légendes » est un seul sort : on ne coupe sur « et » que si le morceau entier n'en est pas un
+      for (const part of m[2].split(',')) {
+        for (const n of exact(part) ? [part] : part.split(/\bet\b/)) {
+          const sp = exact(n);
+          if (sp) out.push({ id: sp.id, level: Number(m[1]), src, always: PREPARED_CLASSES.includes(classId) });
+        }
+      }
+    }
+    // disciplines (moine des quatre éléments…) : des sorts au choix, payés en ki, pas des sorts connus
+    if (/discipline|points? de ki/.test(ft)) continue;
+    for (const m of text.matchAll(/(?:le sort mineur|lancer le sort|connaissez le sort)\s+\*?([^.;(]+)/gi)) {
+      const sp = startsWith(m[1]);
+      if (sp) out.push({ id: sp.id, level: f.level || 1, src, always: false });
+    }
+  }
+  return out;
+}
+const ABIL = { force: 'str', dexterite: 'dex', constitution: 'con', intelligence: 'int', sagesse: 'wis', charisme: 'cha' };
+/** Sorts d'une race de la bibliothèque : noms en italique dans les traits qui donnent une caractéristique d'incantation. */
+export function raceTextSpells(desc) {
+  const out = [];
+  const text = [desc].flat().join('\n');
+  const parts = text.split(/\*\*([^*]+)\*\*/);
+  // parts : [avant, titre1, texte1, titre2, texte2…]
+  for (let i = 1; i < parts.length; i += 2) {
+    const title = parts[i].replace(/[.\s]+$/, '');
+    const body = parts[i + 1] || '';
+    if (/optionnel/i.test(title)) continue;
+    const ab = fold(body).match(/caracteristique d'incantation\s*:\s*([a-z]+)/);
+    if (!ab) continue;
+    for (const sentence of body.split(/(?<=[.;])\s+/)) {
+      for (const m of sentence.matchAll(/\*([^*]+)\*/g)) {
+        const sp = exact(m[1]);
+        if (!sp) continue;
+        const before = fold(sentence.slice(0, m.index));
+        const lv = [...before.matchAll(/niveau\s+(\d+)/g)].pop();
+        out.push({ id: sp.id, level: lv ? Number(lv[1]) : 1, src: title, ability: ABIL[ab[1]] || null,
+          note: sp.level > 0 && /une fois|1 fois/.test(fold(sentence)) ? '1 fois par repos long' : '' });
+      }
+    }
+  }
   return out;
 }
 
@@ -67,7 +160,12 @@ export function syncGranted(ch) {
   }
   const added = [];
   for (const id of ids) {
-    if (!sp.known.includes(id)) { sp.known.push(id); auto.add(id); added.push(nm(spellById(id, ch))); }
+    if (!sp.known.includes(id)) {
+      const spell = spellById(id, ch);
+      sp.known.push(id); auto.add(id); added.push(nm(spell));
+      // sort de la bibliothèque : copié dans la fiche pour rester même si la bibliothèque change
+      if (spell?.lib) (sp.lib ||= {})[id] = spell;
+    }
   }
   sp.granted = Object.fromEntries(list.map(({ id, ...g }) => [id, g]));
   sp.auto = [...auto];
