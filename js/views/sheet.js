@@ -3,7 +3,7 @@ import { DB, nm, ABILITIES, abbr, abilityName, spellLink, spellById, spellList }
 import { mountFilters } from '../filters.js';
 import * as A from '../actions.js';
 import { syncGranted, spellNumbers, wizardCantrips, HIGH_ELF_KEY } from '../granted.js';
-import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, wornArmor, armorBase, armorProficient } from '../gear.js';
+import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, wornArmor, armorBase, armorProficient, COIN_CP, COIN_LABEL, purseCp, coinsFromCp, formatCp, gearValues } from '../gear.js';
 import { library } from '../library.js';
 import { CATEGORIES, RARITY_LABELS, MAX_ATTUNED, rarityRank, canAttune, itemLabel, itemActive, effectText, itemBonuses } from '../items.js';
 import * as R from '../rules.js';
@@ -736,12 +736,36 @@ async function addGear(ch, update, kind) {
 
 // --- Onglet Sac : pièces et équipement -----------------------------------------------------
 
+/** Valeur totale (pièces + objets au prix connu), avec le détail objet par objet derrière un « + ». */
+function bagTotal(ch, open = false) {
+  const coins = purseCp(ch.money);
+  const items = gearValues(ch);
+  const magic = (ch.items || []).map((it) => ({ name: itemLabel(it), qty: 1, cp: null }));
+  const all = [...items, ...magic];
+  const total = coins + items.reduce((t, x) => t + (x.cp || 0), 0);
+  const unknown = all.filter((x) => x.cp == null).length;
+  return `<details class="eq-det bag-total" ${open ? 'open' : ''}><summary><span class="eq-plus" aria-hidden="true"></span>
+      Valeur totale : <b>${formatCp(total)}</b>
+      <small>pièces ${formatCp(coins)} · objets ${formatCp(total - coins)}${unknown ? ` · ${unknown} sans prix` : ''}</small></summary>
+    <ul class="bag-list">
+      <li><span>Pièces</span><b>${formatCp(coins)}</b></li>
+      ${all.map((x) => `<li><span>${esc(x.name)}${x.qty > 1 ? ` ×${x.qty}` : ''}</span><b>${x.cp == null ? '<i>sans prix</i>' : formatCp(x.cp)}</b></li>`).join('')}
+    </ul>
+    ${magic.length ? '<p class="hint">Les objets magiques n\'ont pas de prix dans les règles de base : ils ne sont pas comptés.</p>' : ''}
+    <p class="hint">Seuls les armes, armures et sacs connus sont comptés ; le reste du texte libre n'a pas de prix.</p>
+  </details>`;
+}
+
 function tabBag(ch) {
   return `
-    <section class="card">
+    <section class="card purse">
       <h3>Pièces</h3>
       <div class="money">${[['pp', 'pp'], ['gp', 'po'], ['sp', 'pa'], ['cp', 'pc']].map(([k, l]) => `<label>${l}
-        <input type="number" inputmode="numeric" data-money="${k}" value="${ch.money[k] || 0}"></label>`).join('')}</div>
+        <input type="number" inputmode="numeric" min="0" data-money="${k}" value="${ch.money[k] || 0}"></label>`).join('')}</div>
+      <p class="hint">1 pp = 10 po · 1 po = 10 pa · 1 pa = 10 pc</p>
+      <div class="row two"><button data-act="coins-pay">➖ Payer</button><button class="good" data-act="coins-gain">➕ Gagner</button></div>
+      <button class="block" data-act="coins-group">⇄ Convertir (regrouper les pièces)</button>
+      <div id="bag-total">${bagTotal(ch)}</div>
     </section>
     ${gearSection(ch)}
     ${itemsSection(ch)}`;
@@ -1034,6 +1058,27 @@ async function onClick(e, ch, update) {
     case 'view-spells': viewSpells(ch); break;
     case 'add-items': addItems(ch, update); break;
     case 'add-weapons': addGear(ch, update, 'weapon'); break;
+    case 'coins-pay': case 'coins-gain': {
+      const pay = act === 'coins-pay';
+      const r = await modal({
+        title: pay ? 'Payer' : 'Gagner des pièces',
+        body: `<div class="row two"><input type="number" inputmode="numeric" min="0" name="n" class="big-input" placeholder="0">
+          <select name="c">${Object.keys(COIN_CP).map((k) => `<option value="${k}" ${k === 'gp' ? 'selected' : ''}>${COIN_LABEL[k]}</option>`).join('')}</select></div>
+          <p class="hint">Tu as ${formatCp(purseCp(ch.money))}. ${pay ? 'La monnaie est rendue tout seule.' : ''} Les pièces sont ensuite regroupées (10 pc → 1 pa, 10 pa → 1 po, 10 po → 1 pp).</p>`,
+        buttons: [{ label: 'Annuler', value: null }, { label: pay ? 'Payer' : 'Gagner', primary: true,
+          value: (d) => ({ n: Math.max(0, parseInt(d.querySelector('[name=n]').value, 10) || 0), c: d.querySelector('[name=c]').value }) }],
+      });
+      if (!r || !r.n) break;
+      const cost = r.n * COIN_CP[r.c];
+      const have = purseCp(ch.money);
+      if (pay && cost > have) { toast(`Pas assez : il te manque ${formatCp(cost - have)}.`); break; }
+      update(() => {
+        ch.money = coinsFromCp(have + (pay ? -cost : cost));
+        R.log(ch, `${pay ? 'Payé' : 'Gagné'} ${r.n} ${COIN_LABEL[r.c]} (reste ${formatCp(purseCp(ch.money))}).`);
+      });
+      break;
+    }
+    case 'coins-group': update(() => { ch.money = coinsFromCp(purseCp(ch.money)); R.log(ch, `Pièces regroupées : ${formatCp(purseCp(ch.money))}.`); }); break;
     case 'add-armors': addGear(ch, update, 'armor'); break;
     case 'gear-wear': update(() => {
       const g = ch.gear.find((x) => x.uid === b.dataset.id);
@@ -1151,8 +1196,11 @@ let noteTimer;
 function onInput(e, ch) {
   const t = e.target;
   if (t.dataset.note) ch[t.dataset.note] = t.value;
-  else if (t.dataset.money) ch.money[t.dataset.money] = parseInt(t.value, 10) || 0;
-  else return;
+  else if (t.dataset.money) {
+    ch.money[t.dataset.money] = Math.max(0, parseInt(t.value, 10) || 0);
+    const box = document.getElementById('bag-total');
+    if (box) box.innerHTML = bagTotal(ch, !!box.querySelector('details[open]'));
+  } else return;
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => saveCharacter(ch), 400);
 }

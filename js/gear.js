@@ -173,3 +173,46 @@ export function findPacks(text) {
   const t = fold(text);
   return PACKS.filter((p) => [p.fr, p.en].some((n) => t.includes(fold(n))));
 }
+
+// --- Prix et pièces ------------------------------------------------------------------------
+
+// Prix des armes du SRD 5.1, en po
+export const WEAPON_PRICES = {
+  club: 0.1, dagger: 2, greatclub: 0.2, handaxe: 5, javelin: 0.5, 'light-hammer': 2, mace: 5, quarterstaff: 0.2, sickle: 1, spear: 1,
+  'light-crossbow': 25, dart: 0.05, shortbow: 25, sling: 0.1, battleaxe: 10, flail: 10, glaive: 20, greataxe: 30, greatsword: 50,
+  halberd: 20, lance: 10, longsword: 15, maul: 10, morningstar: 15, pike: 5, rapier: 25, scimitar: 25, shortsword: 10, trident: 5,
+  'war-pick': 5, warhammer: 15, whip: 2, blowgun: 10, 'hand-crossbow': 75, 'heavy-crossbow': 50, longbow: 50,
+};
+/** Valeur des pièces : 1 pp = 10 po = 100 pa = 1 000 pc. */
+export const COIN_CP = { pp: 1000, gp: 100, sp: 10, cp: 1 };
+export const COIN_LABEL = { pp: 'pp', gp: 'po', sp: 'pa', cp: 'pc' };
+export const purseCp = (m) => Object.entries(COIN_CP).reduce((t, [k, v]) => t + (Number(m?.[k]) || 0) * v, 0);
+/** Répartit une somme (en pc) avec le moins de pièces possible : pc → pa → po → pp. */
+export function coinsFromCp(cp) {
+  const out = {};
+  let rest = Math.max(0, Math.round(cp));
+  for (const [k, v] of Object.entries(COIN_CP)) { out[k] = Math.floor(rest / v); rest -= out[k] * v; }
+  return out;
+}
+/** « 12 po 3 pa » à partir d'une somme en pc. */
+export function formatCp(cp) {
+  const c = coinsFromCp(cp);
+  const gp = c.pp * 10 + c.gp;
+  const parts = [gp ? `${gp.toLocaleString('fr-FR')} po` : '', c.sp ? `${c.sp} pa` : '', c.cp ? `${c.cp} pc` : ''].filter(Boolean);
+  return parts.join(' ') || '0 po';
+}
+/** Valeur de chaque objet possédé : [{ name, qty, cp | null }] (null : pas de prix connu). */
+export function gearValues(ch) {
+  const out = [];
+  for (const g of ch.gear || []) {
+    const qty = g.qty || 1;
+    const ref = (g.kind === 'weapon' ? WEAPONS : ARMORS).find((x) => x.id === g.ref);
+    if (!ref) continue;
+    const gp = g.kind === 'weapon' ? WEAPON_PRICES[g.ref] : ref.gp;
+    out.push({ name: ref.fr, qty, cp: gp == null ? null : Math.round(gp * 100) * qty });
+  }
+  for (const line of String(ch.inventory || '').split('\n')) for (const p of findPacks(line)) out.push({ name: p.fr, qty: 1, cp: p.gp * 100 });
+  return out;
+}
+/** Valeur de l'équipement connu, en pc. */
+export function gearValueCp(ch) { return gearValues(ch).reduce((t, x) => t + (x.cp || 0), 0); }
