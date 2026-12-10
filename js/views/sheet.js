@@ -184,7 +184,6 @@ function tabCombat(ch) {
       }).join('')}
     </section>
     ${resourceSection(ch, true)}
-    ${itemsSection(ch)}
     <section class="row two rests">
       <button data-act="short">${icon('i-fire')}Repos court</button>
       <button data-act="long" class="primary">${icon('i-moon')}Repos long</button>
@@ -671,7 +670,7 @@ async function pickGear(ch, kind) {
   const PROPS = ['finesse', 'légère', 'lourde', 'lancer', 'allonge', 'à deux mains', 'polyvalente', 'munitions', 'chargement'];
   let ctl;
   const chosen = await modal({
-    title: weapon ? 'Ajouter une arme' : 'Ajouter une armure', body: `<p class="hint">${weapon ? 'Armes ordinaires, non magiques.' : 'Armures et bouclier ordinaires, non magiques.'} Pour une arme ou une armure magique, passe par Combat → Objets magiques. <span class="noprof">En rouge</span> : tu ne la maîtrises pas (ajout possible quand même).</p><div class="filtered"></div>`,
+    title: weapon ? 'Ajouter une arme' : 'Ajouter une armure', body: `<p class="hint">${weapon ? 'Armes ordinaires, non magiques.' : 'Armures et bouclier ordinaires, non magiques.'} Pour une arme ou une armure magique, utilise « Objets magiques », plus bas dans le Sac. <span class="noprof">En rouge</span> : tu ne la maîtrises pas (ajout possible quand même).</p><div class="filtered"></div>`,
     buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
     onOpen: (d) => {
       ctl = mountFilters(d.querySelector('.filtered'), weapon ? {
@@ -744,7 +743,8 @@ function tabBag(ch) {
       <div class="money">${[['pp', 'pp'], ['gp', 'po'], ['sp', 'pa'], ['cp', 'pc']].map(([k, l]) => `<label>${l}
         <input type="number" inputmode="numeric" data-money="${k}" value="${ch.money[k] || 0}"></label>`).join('')}</div>
     </section>
-    ${gearSection(ch)}`;
+    ${gearSection(ch)}
+    ${itemsSection(ch)}`;
 }
 
 // --- Onglet Notes : maîtrises, histoire et notes ------------------------------------------
