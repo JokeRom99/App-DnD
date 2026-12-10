@@ -61,25 +61,30 @@ export function wildShapeBox(ch) {
     : `<b>Niveau ${ch.level} :</b> bêtes de FP ${R.crText(w.cr)} maximum${w.noFly ? ', sans vitesse de vol' : ''}${w.noSwim ? ' ni de nage' : ''}.
       <span class="hint">(niv. 2 : FP 1/4, ni vol ni nage · niv. 4 : FP 1/2, pas de vol · niv. 8 : FP 1)</span>`;
   const crs = [...new Set(w.beasts.map((b) => b.cr))].sort((a, b) => b - a);
-  const groups = crs.map((cr) => {
+  const groups = crs.map((cr, i) => {
     const list = w.beasts.filter((b) => b.cr === cr).sort((a, b) => nm(a).localeCompare(nm(b), 'fr'));
-    return `<div class="ws-group"><h4 class="act-sub">FP ${R.crText(cr)} <small>(${list.length})</small></h4>${list.map((b) => beastCard(b)).join('')}</div>`;
+    return `<div class="ws-group" data-cr="${cr}" ${i ? 'hidden' : ''}><h4 class="act-sub">FP ${R.crText(cr)} <small>(${list.length})</small></h4>${list.map((b) => beastCard(b)).join('')}</div>`;
   }).join('');
-  const elem = w.elementals.length ? `<div class="ws-group"><h4 class="act-sub">Élémentaires <small>(2 utilisations)</small></h4>
+  const elem = w.elementals.length ? `<div class="ws-group" data-cr="elem" hidden><h4 class="act-sub">Élémentaires <small>(2 utilisations)</small></h4>
     ${w.elementals.map((b) => beastCard(b, true)).join('')}</div>` : '';
   const moves = MOVES.filter(([k]) => w.beasts.some((b) => b.speed[k]));
   return `<div class="ws-box">
     <div class="ws-rule">${rule}</div>
-    ${moves.length ? `<div class="chips ws-chips"><button class="chip on" data-act="ws-move" data-move="">Toutes</button>
-      ${moves.map(([k, label]) => `<button class="chip" data-act="ws-move" data-move="${k}">${label}</button>`).join('')}</div>` : ''}
+    <div class="chips ws-chips">
+      ${crs.map((cr, i) => `<button class="chip ws-cr ${i ? '' : 'on'}" data-act="ws-cr" data-cr="${cr}" aria-pressed="${!i}">FP ${R.crText(cr)}</button>`).join('')}
+      ${w.elementals.length ? '<button class="chip ws-cr" data-act="ws-cr" data-cr="elem" aria-pressed="false">Élémentaires</button>' : ''}
+      ${moves.length ? `<button class="chip on" data-act="ws-move" data-move="">Toutes</button>
+      ${moves.map(([k, label]) => `<button class="chip" data-act="ws-move" data-move="${k}">${label}</button>`).join('')}` : ''}
+    </div>
     <input type="search" class="search ws-search" placeholder="Rechercher une bête…" aria-label="Rechercher une bête">
     ${groups}${elem}
     <p class="empty ws-none" hidden>Aucune bête ne correspond.</p>
   </div>`;
 }
 
-/** Applique le filtre de déplacement et la recherche dans l'encadré. */
+/** Applique les FP ouverts, le filtre de déplacement et la recherche (qui cherche dans tous les FP). */
 export function filterWildShape(box) {
+  const open = new Set([...box.querySelectorAll('[data-act=ws-cr].on')].map((b) => b.dataset.cr));
   const move = box.querySelector('[data-act=ws-move].on')?.dataset.move || '';
   const q = fold(box.querySelector('.ws-search')?.value.trim());
   let shown = 0;
@@ -90,8 +95,11 @@ export function filterWildShape(box) {
       d.hidden = !ok;
       if (ok) n++;
     }
-    g.hidden = !n;
-    shown += n;
+    const visible = n > 0 && (!!q || open.has(g.dataset.cr));
+    g.hidden = !visible;
+    if (visible) shown += n;
   }
-  box.querySelector('.ws-none').hidden = shown > 0;
+  const none = box.querySelector('.ws-none');
+  none.hidden = shown > 0;
+  none.textContent = !q && !open.size ? 'Choisis un FP ci-dessus pour voir les bêtes.' : 'Aucune bête ne correspond.';
 }

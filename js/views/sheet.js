@@ -1191,6 +1191,13 @@ async function onClick(e, ch, update) {
       });
       break;
     }
+    case 'ws-cr': {
+      const on = !b.classList.contains('on');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+      filterWildShape(b.closest('.ws-box'));
+      break;
+    }
     case 'ws-move': {
       const box = b.closest('.ws-box');
       for (const x of box.querySelectorAll('[data-act=ws-move]')) x.classList.toggle('on', x === b);
