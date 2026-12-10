@@ -507,3 +507,12 @@ dialog.filters-open footer { display: none; }
 .bag-list li { display: flex; justify-content: space-between; gap: .6rem; padding: .2rem 0; border-bottom: 1px dotted var(--line); font-size: .92rem; }
 .bag-list li b { font-weight: 600; white-space: nowrap; }
 .bag-list li i { color: var(--muted); font-weight: 400; }
+/* Ressources : « + » pour lire le texte de la capacité */
+.res > span.res-name { display: flex; flex-direction: row; align-items: center; gap: .5rem; }
+.res > span.res-name > span { display: flex; flex-direction: column; }
+.res-plus { padding: 0; min-height: 0; background: transparent; cursor: pointer; }
+.res-plus.open { background: #3a160b; border-color: var(--ember); color: #ffb27a; }
+.res-plus.open::before { content: '−'; }
+.res-info { margin: -.2rem 0 .5rem 2rem; padding: .4rem .6rem; border-left: 2px solid var(--line); font-size: .92rem; }
+.res-feat + .res-feat { margin-top: .5rem; }
+.res-feat p { margin: .25rem 0; }

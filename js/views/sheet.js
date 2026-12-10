@@ -199,12 +199,43 @@ function resourceSection(ch, compact) {
     <h3>Ressources</h3>
     ${compact && hasSlots ? `<div class="slots-compact">${slots.map((n, i) => n ? `<div class="res"><span>Emplacements niv. ${i + 1}</span>
       ${pips('slot', i, n, ch.slotsUsed[i] || 0)}</div>` : '').join('')}</div>` : ''}
-    ${res.map((r) => `<div class="res"><span>${esc(r.name)} <small>${r.reset === 'short' ? 'repos court' : 'repos long'}</small>
-      ${r.note ? `<small class="note">${esc(r.note)}</small>` : ''}</span>${pips('res', r.id, r.max, ch.used[r.id] || 0)}</div>`).join('')}
+    ${res.map((r) => {
+      const info = resourceInfo(ch, r.id);
+      const open = openRes.has(r.id);
+      return `<div class="res"><span class="res-name">${info ? `<button class="eq-plus res-plus ${open ? 'open' : ''}" data-act="res-info" data-id="${r.id}"
+        aria-expanded="${open}" aria-label="détails de ${esc(r.name)}"></button>` : ''}<span>${esc(r.name)} <small>${r.reset === 'short' ? 'repos court' : 'repos long'}</small>
+      ${r.note ? `<small class="note">${esc(r.note)}</small>` : ''}</span></span>${pips('res', r.id, r.max, ch.used[r.id] || 0)}</div>
+      ${info ? `<div class="res-info" data-res="${r.id}" ${open ? '' : 'hidden'}>${info}</div>` : ''}`;
+    }).join('')}
     ${ch.counters.map((k) => `<div class="res"><span>${esc(k.name)} <small>${{ short: 'repos court', long: 'repos long', none: 'manuel' }[k.reset]}</small>
       ${compact ? '' : `<button class="link" data-act="del-counter" data-id="${k.id}">supprimer</button>`}</span>${pips('counter', k.id, k.max, k.used || 0)}</div>`).join('')}
     ${compact ? '' : '<button data-act="add-counter" class="block">＋ Ajouter un compteur personnalisé</button>'}
   </section>`;
+}
+
+// Détails d'une ressource : textes des capacités de classe ou de race qui la donnent.
+const openRes = new Set();
+const RES_KEYS = {
+  rage: ['rage'], 'bardic-inspiration': ['bardic-inspiration'], 'channel-divinity': ['channel-divinity'],
+  'wild-shape': ['wild-shape'], 'second-wind': ['second-wind'], 'action-surge': ['action-surge'], indomitable: ['indomitable'],
+  ki: ['ki'], 'lay-on-hands': ['lay-on-hands'], 'divine-sense': ['divine-sense'],
+  'sorcery-points': ['font-of-magic', 'flexible-casting'], 'arcane-recovery': ['arcane-recovery'],
+};
+const RES_TRAITS = { 'breath-weapon': 'breath-weapon', 'relentless-endurance': 'relentless-endurance' };
+const RES_LIB = { 'channel-divinity': /^conduit divin/i };
+function resourceInfo(ch, id) {
+  if (RES_TRAITS[id]) { const t = DB.traits[RES_TRAITS[id]]; return t ? `<div class="res-feat"><b>${esc(t.en)}</b>${paragraphs(t.desc)}</div>` : ''; }
+  const pref = RES_KEYS[id];
+  if (!pref) return '';
+  const match = (k) => pref.some((p) => k === p || (p !== 'ki' && k.startsWith(`${p}-`)));
+  const srdSub = ch.subclassId !== 'custom';
+  const keys = R.cls(ch).levels.filter((lv) => lv.level <= ch.level)
+    .flatMap((lv) => [...lv.features, ...(srdSub ? lv.subFeatures || [] : [])]).filter((k) => match(k) && DB.features[k]);
+  const feats = [...new Set(keys)].map((k) => ({ name: DB.features[k].en, desc: DB.features[k].desc }));
+  if (!srdSub && RES_LIB[id]) {
+    for (const f of ch.customSubclass?.features || []) if (f.level <= ch.level && RES_LIB[id].test(f.name)) feats.push(f);
+  }
+  return feats.map((f) => `<div class="res-feat"><b>${esc(f.name)}</b>${paragraphs(f.desc)}</div>`).join('');
 }
 
 // --- Objets magiques ----------------------------------------------------------------------
@@ -1149,6 +1180,14 @@ async function onClick(e, ch, update) {
         ch.counters.push({ id: newId(), name: r.name, max: Math.min(r.max, 999), reset: r.reset, used: 0 });
         R.log(ch, `Compteur ajouté : ${r.name} (${r.max}).`);
       });
+      break;
+    }
+    case 'res-info': {
+      const id = b.dataset.id;
+      const open = !openRes.has(id);
+      if (open) openRes.add(id); else openRes.delete(id);
+      for (const x of document.querySelectorAll(`[data-act="res-info"][data-id="${id}"]`)) { x.classList.toggle('open', open); x.setAttribute('aria-expanded', open); }
+      for (const d of document.querySelectorAll(`.res-info[data-res="${id}"]`)) d.hidden = !open;
       break;
     }
     case 'del-counter':

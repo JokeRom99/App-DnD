@@ -1,4 +1,5 @@
 // Bibliothèque : sous-classes, races, sous-races, historiques, sorts et objets magiques personnalisés (saisie, copier-coller, partage).
+import { duplicatesSrd } from '../subclassPicker.js';
 import { DB, nm, ABILITIES, abbr } from '../data.js';
 import { library, getItem, saveItem, removeItem, libraryPayload, importLibrary, isShared, overridesShared,
   sharedState, sharedCount, setSharedUrl, refreshShared, inviteLink } from '../library.js';
@@ -31,7 +32,7 @@ function topbar(title, back) {
 function renderList(app) {
   const lib = library();
   const sub = (kind, item) => {
-    if (kind === 'subclasses') return `${nm(DB.classById[item.classId])} · ${item.features.length} capacité(s)`;
+    if (kind === 'subclasses') return `${nm(DB.classById[item.classId])} · ${item.features.length} capacité(s)${duplicatesSrd(item.classId, item) ? ' · déjà dans les règles de base, masquée au choix' : ''}`;
     if (kind === 'backgrounds') return (item.skillChoice ? `2 parmi ${item.skillChoice.from.length} compétences` : (item.skills || []).map((s) => nm(DB.skillById[s])).join(', ')) || '—';
     if (kind === 'spells') return `${item.srd ? 'traduction · ' : ''}${LV(item.level)} · ${DB.schools[item.school] || item.school || '?'} · ${(item.classes || []).map((c) => nm(DB.classById[c])).join(', ')}`;
     if (kind === 'items') return [CATEGORIES[item.category] || item.category, item.rarity, item.attunement ? 'harmonisation' : '', item.effects?.charges ? `${item.effects.charges} charges` : ''].filter(Boolean).join(' · ');

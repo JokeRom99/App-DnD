@@ -185,6 +185,15 @@ spells.sort(key=lambda s: (s['level'], s['en']))
 
 schools = {m['index']: fr('schools', m['index'], m['name']) for m in load('Magic-Schools')}
 
+# Le SRD donne la liste de sorts étendue du Fiélon dans la sous-classe, pas comme capacité : on l'ajoute.
+features['fiend-expanded-spells'] = {'en': 'Expanded Spell List', 'level': 1, 'desc': [
+    'The Fiend lets you choose from an expanded list of spells when you learn a warlock spell. The following spells are added to the warlock spell list for you.',
+    '1st: burning hands, command', '2nd: blindness/deafness, scorching ray', '3rd: fireball, stinking cloud',
+    '4th: fire shield, wall of fire', '5th: flame strike, hallow']}
+for c in classes:
+    if c['id'] == 'warlock':
+        c['levels'][0]['subFeatures'].insert(0, 'fiend-expanded-spells')
+
 data = {
     'meta': {
         'ruleset': '2014',
