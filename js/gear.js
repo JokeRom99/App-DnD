@@ -84,3 +84,75 @@ export function armorProficient(profList, other, a) {
   const re = { l: /light armor|armures? legeres?/, m: /medium armor|armures? intermediaires?/, h: /heavy armor|armures? lourdes?/ }[a.type];
   return re.test(p);
 }
+
+// --- Équipement de départ : armes et armures citées dans le texte (« deux hachettes », « 4× Javeline »…) ---
+
+const nameRe = (n) => new RegExp(`(^|[^a-z])(${fold(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, 's?[ -]')}(?:e?s)?)(?![a-z])`, 'g');
+const NUM = { un: 1, une: 1, a: 1, an: 1, one: 1, deux: 2, two: 2, trois: 3, three: 3, quatre: 4, four: 4, cinq: 5, five: 5, dix: 10, ten: 10, vingt: 20, twenty: 20 };
+const ALIASES = [['Bouclier en bois', 'shield'], ['Wooden shield', 'shield']];
+let NAMES;
+function names() {
+  NAMES ||= [
+    ...WEAPONS.flatMap((w) => [[w.fr, 'weapon', w.id], [w.en, 'weapon', w.id]]),
+    ...ARMORS.flatMap((a) => [[a.fr, 'armor', a.id], [a.en + (a.type === 's' ? '' : ' armor'), 'armor', a.id], [a.en, 'armor', a.id]]),
+    ...ALIASES.map(([n, id]) => [n, 'armor', id]),
+  ].sort((x, y) => y[0].length - x[0].length);
+  return NAMES;
+}
+/** Quantité écrite juste avant un nom : « 4× », « 20 », « deux », « une »… */
+function countBefore(text, start) {
+  const m = text.slice(0, start).match(/(?:^|[^a-z0-9])(\d+)\s*[×x]?\s*$|(?:^|[^a-z])(un|une|a|an|one|deux|two|trois|three|quatre|four|cinq|five|dix|ten|vingt|twenty)\s+$/);
+  if (!m) return { qty: 1, from: start };
+  return { qty: m[1] ? Number(m[1]) : NUM[m[2]], from: start - m[0].replace(/^[^a-z0-9]/, '').length };
+}
+
+/** Armes et armures nommées dans un texte : [{ kind, ref, qty, from, to }] (positions dans le texte replié). */
+export function findGear(text) {
+  let t = fold(text);
+  const found = [];
+  for (const [n, kind, ref] of names()) {
+    for (const m of t.matchAll(nameRe(n))) {
+      const start = m.index + m[1].length;
+      const end = start + m[2].length;
+      const { qty, from } = countBefore(t, start);
+      found.push({ kind, ref, qty, from, to: end });
+    }
+    // masque ce qui est trouvé pour ne pas le compter deux fois (« lance d'arçon » puis « lance »)
+    for (const f of found) t = t.slice(0, f.from) + ' '.repeat(f.to - f.from) + t.slice(f.to);
+  }
+  return found.sort((a, b) => a.from - b.from);
+}
+
+/** Formules « n'importe quelle arme courante », « deux armes de guerre », « any martial melee weapon »… */
+const GENERIC = /(n'importe quelle|une|deux|any|a|two)\s+(?:armes?\s+(de guerre|courantes?)(\s+de corps a corps)?|(martial|simple)\s+(melee\s+)?weapons?)/g;
+export function genericSlots(text) {
+  const t = fold(text);
+  return [...t.matchAll(GENERIC)].map((m) => ({
+    from: m.index, to: m.index + m[0].length,
+    count: /^(deux|two)$/.test(m[1]) ? 2 : 1,
+    cat: /guerre|martial/.test(m[2] || m[4]) ? 'm' : 's',
+    melee: !!(m[3] || m[5]),
+  }));
+}
+
+/** Range un texte d'équipement : armes et armures reconnues → équipement structuré, le reste reste en texte. */
+export function splitGear(text) {
+  const gear = [];
+  const lines = [];
+  for (const line of String(text || '').split('\n')) {
+    const found = findGear(line);
+    if (!found.length) { lines.push(line); continue; }
+    for (const f of found) {
+      const same = gear.find((g) => g.kind === f.kind && g.ref === f.ref);
+      if (same) same.qty += f.qty; else gear.push({ kind: f.kind, ref: f.ref, qty: f.qty });
+    }
+    // le texte replié a la même longueur que l'original (lettres accentuées NFC) : on retire les mêmes positions
+    let rest = '';
+    let pos = 0;
+    for (const f of found) { rest += line.slice(pos, f.from); pos = f.to; }
+    rest += line.slice(pos);
+    rest = rest.replace(/\s+/g, ' ').replace(/^(\s|,|;|et|and|ou|or)+|(\s|,|;|et|and|ou|or|un|une|a|an)+$/gi, '').trim();
+    if (rest && !/^(et|and|,|\s)*$/i.test(rest)) lines.push(rest.charAt(0).toUpperCase() + rest.slice(1));
+  }
+  return { gear, rest: lines.join('\n') };
+}

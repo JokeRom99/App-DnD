@@ -617,11 +617,11 @@ function gearSection(ch) {
     <h4 class="act-sub">Armes</h4>
     ${weapons.map(({ g, w }) => {
       const a = A.weaponAttack(ch, w);
-      return rule(`${esc(w.fr)} ${NM} <span class="atk">${signed(a.hit)} · ${esc(a.dmg)}</span>`, null, weaponMeta(ch, w) + del(g));
+      return rule(`${esc(w.fr)}${g.qty > 1 ? ` ×${g.qty}` : ''} ${NM} <span class="atk">${signed(a.hit)} · ${esc(a.dmg)}</span>`, null, weaponMeta(ch, w) + del(g));
     }).join('') || '<p class="empty">Aucune arme.</p>'}
     <button class="block" data-act="add-weapons">＋ Ajouter une arme ${NM}</button>
     <h4 class="act-sub">Armures</h4>
-    ${armors.map(({ g, a }) => `<div class="mi-head">${rule(`${esc(a.fr)} ${NM}${armorWarnings(ch, a).length ? ' <span class="tag">!</span>' : ''}`, null, armorMeta(ch, a) + del(g))}
+    ${armors.map(({ g, a }) => `<div class="mi-head">${rule(`${esc(a.fr)}${g.qty > 1 ? ` ×${g.qty}` : ''} ${NM}${armorWarnings(ch, a).length ? ' <span class="tag">!</span>' : ''}`, null, armorMeta(ch, a) + del(g))}
       <span class="mi-tog"><button class="chip ${g.equipped ? 'on' : ''}" data-act="gear-wear" data-id="${g.uid}">${g.equipped ? '✓ ' : ''}Portée</button></span></div>`).join('')
       || '<p class="empty">Aucune armure.</p>'}
     ${armors.length ? `<p class="hint">L'armure et le bouclier portés comptent dans la CA${ch.ac != null ? ', sauf si tu as saisi ta CA à la main' : ''}.</p>` : ''}

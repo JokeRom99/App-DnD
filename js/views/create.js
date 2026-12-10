@@ -5,6 +5,7 @@ import { newId, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
 import { library, subracesFor, getItem } from '../library.js';
 import { subclassPickerHtml, subclassDetailHtml, subclassFields } from '../subclassPicker.js';
+import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, findGear, genericSlots, splitGear } from '../gear.js';
 
 const STEPS = ['Identité', 'Race', 'Historique', 'Classe', 'Caractéristiques', 'Résumé'];
 const STANDARD = [15, 14, 13, 12, 10, 8];
@@ -22,7 +23,7 @@ function fresh() {
     customRace: { name: '', desc: '', speed: 30, size: 'Medium', bonuses: {}, languages: '' },
     customSubrace: { name: '', desc: '', bonuses: {} },
     backgroundId: null, customBg: { name: '', skills: [], desc: '' },
-    classId: null, subclass: null, classSkills: [], extraSkills: [], featureChoices: {}, otherProfs: '', equip: {},
+    classId: null, subclass: null, classSkills: [], extraSkills: [], featureChoices: {}, otherProfs: '', equip: {}, equipPick: {},
     method: 'standard',
     standard: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
     points: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
@@ -317,12 +318,15 @@ function stepClass() {
       ${c.otherChoices.length ? `<label class="field">${esc(c.otherChoices.join(' ; '))}
         <input name="otherprofs" value="${esc(st.otherProfs)}" placeholder="À noter librement"></label>` : ''}
       <fieldset><legend>Équipement de départ</legend>
-        ${c.equipment.length ? `<p class="hint">Tu reçois : ${esc(c.equipment.join(', '))}</p>` : ''}
+        ${c.equipment.length ? `<p class="hint">Tu reçois : ${esc(c.equipment.join(', '))}</p>${gearDetails(c.equipment.join('\n'))}` : ''}
         ${equipmentChoices(c).map(({ i, desc, opts }) => (opts ? `<div class="equip-choice">
-          ${opts.map((o) => `<label class="radio"><input type="radio" name="equip-${i}" data-equip="${i}" value="${o.key}"
-            ${(st.equip[i] || 'a') === o.key ? 'checked' : ''}> <b>(${o.key})</b> ${esc(o.text)}</label>`).join('')}
-        </div>` : `<p class="hint">${esc(desc)}</p>`)).join('')}
-        <p class="hint">Tu pourras préciser l'équipement (quelle arme, etc.) au résumé ou dans l'onglet Notes.</p>
+          ${opts.map((o) => {
+            const on = (st.equip[i] || 'a') === o.key;
+            return `<label class="radio"><input type="radio" name="equip-${i}" data-equip="${i}" value="${o.key}"
+            ${on ? 'checked' : ''}> <b>(${o.key})</b> ${esc(o.text)}</label>${on ? gearChooser(o.text, `${c.id}-${i}-${o.key}`) : ''}`;
+          }).join('')}
+        </div>` : `<div class="equip-choice"><p class="hint">${esc(desc)}</p>${gearChooser(desc, `${c.id}-${i}`)}</div>`)).join('')}
+        <p class="hint">Touche « + » pour voir le détail d'une arme ou d'une armure. Elles seront rangées dans Notes → Équipement.</p>
       </fieldset>
       <h4>Capacités de niveau 1</h4>
       ${lv1.features.map((f) => details(DB.features[f].en, DB.features[f].desc)).join('')}
@@ -401,7 +405,8 @@ function stepSummary() {
       <p><b>Compétences maîtrisées :</b> ${esc(skills)}</p>
     </div>
     <label class="field">Équipement de départ (modifiable)
-      <textarea name="inventory" rows="8">${esc(st.inventory ?? defaultInventory())}</textarea></label>`;
+      <textarea name="inventory" rows="8">${esc(st.inventory ?? defaultInventory())}</textarea></label>
+    <p class="hint">Les armes et armures reconnues seront rangées dans Notes → Équipement (armure et bouclier portés, CA calculée).</p>`;
 }
 
 // --- Aides ---------------------------------------------------------------------------
@@ -435,11 +440,73 @@ function chosenEquipment() {
   const c = DB.classById[st.classId];
   const out = [];
   for (const { i, desc, opts } of equipmentChoices(c)) {
-    if (!opts) { out.push(desc); continue; }
+    if (!opts) { out.push(resolveGeneric(desc, `${c.id}-${i}`)); continue; }
     const key = st.equip[i] || 'a';
-    out.push((opts.find((o) => o.key === key) || opts[0]).text);
+    const o = opts.find((x) => x.key === key) || opts[0];
+    out.push(resolveGeneric(o.text, `${c.id}-${i}-${o.key}`));
   }
   return out;
+}
+
+// --- Armes et armures de l'équipement de départ ------------------------------------------
+
+const gname = (x) => x.fr;
+function weaponLine(w) {
+  return `${esc(w.dmg)} ${DMG_TYPES[w.type]}${w.props ? ` · ${esc(w.props)}` : ''}`;
+}
+function armorLine(a) {
+  return a.type === 's' ? 'CA +2' : `CA ${a.ac}${a.type === 'l' ? ' + Dex' : a.type === 'm' ? ' + Dex (max 2)' : ''}${a.str ? ` · Force ${a.str}` : ''}${a.stealth ? ' · désavantage en Discrétion' : ''}`;
+}
+/** Petit bloc « + » dépliable pour une arme ou une armure. */
+function gearDetail(kind, ref, qty = 1) {
+  const x = (kind === 'weapon' ? WEAPONS : ARMORS).find((y) => y.id === ref);
+  if (!x) return '';
+  const body = kind === 'weapon'
+    ? `<dl class="meta"><dt>Type</dt><dd>${WEAPON_CATS[x.cat]}, ${x.ranged ? 'à distance' : 'corps à corps'}</dd>
+        <dt>Dégâts</dt><dd>${esc(x.dmg)} ${DMG_TYPES[x.type]}</dd>${x.props ? `<dt>Propriétés</dt><dd>${esc(x.props)}</dd>` : ''}</dl>`
+    : `<dl class="meta"><dt>Type</dt><dd>${ARMOR_TYPES[x.type]}</dd><dt>CA</dt><dd>${armorLine(x)}</dd>
+        <dt>Poids</dt><dd>${String(x.kg).replace('.', ',')} kg</dd></dl>`;
+  return `<details class="eq-det"><summary><span class="eq-plus" aria-hidden="true"></span>${esc(gname(x))}${qty > 1 ? ` ×${qty}` : ''}
+    <small>${kind === 'weapon' ? weaponLine(x) : armorLine(x)}</small></summary>${body}</details>`;
+}
+/** Détails des armes et armures nommées dans un texte. */
+function gearDetails(text) {
+  const found = findGear(text);
+  return found.length ? `<div class="eq-list">${found.map((f) => gearDetail(f.kind, f.ref, f.qty)).join('')}</div>` : '';
+}
+/** Détails des armes nommées + un menu par arme « au choix ». */
+function gearChooser(text, prefix) {
+  const slots = genericSlots(text);
+  let n = 0;
+  const menus = slots.map((sl) => {
+    const list = WEAPONS.filter((w) => w.cat === sl.cat && (!sl.melee || !w.ranged));
+    return Array.from({ length: sl.count }, () => {
+      const key = `${prefix}-${n++}`;
+      const v = st.equipPick[key] || '';
+      return `<div class="eq-pick"><select data-pick="${key}" aria-label="Choisir une arme">
+          <option value="">— ${sl.cat === 'm' ? 'arme de guerre' : 'arme courante'}${sl.melee ? ' de corps à corps' : ''} au choix —</option>
+          ${list.map((w) => `<option value="${w.id}" ${v === w.id ? 'selected' : ''}>${esc(w.fr)} (${esc(w.dmg)} ${DMG_TYPES[w.type]})</option>`).join('')}
+        </select>${v ? gearDetail('weapon', v) : ''}</div>`;
+    }).join('');
+  }).join('');
+  const named = gearDetails(text);
+  return named || menus ? `<div class="eq-sub">${named}${menus}</div>` : '';
+}
+/** Remplace « n'importe quelle arme… » par les armes choisies dans les menus. */
+function resolveGeneric(text, prefix) {
+  const slots = genericSlots(text);
+  if (!slots.length) return text.charAt(0).toUpperCase() + text.slice(1);
+  let n = 0;
+  let out = '';
+  let pos = 0;
+  for (const sl of slots) {
+    const picks = Array.from({ length: sl.count }, () => st.equipPick[`${prefix}-${n++}`]).map((id) => WEAPONS.find((w) => w.id === id));
+    out += text.slice(pos, sl.from);
+    out += picks.every(Boolean) ? (picks.length === 2 && picks[0] === picks[1] ? `deux ${picks[0].fr}` : picks.map((w) => w.fr).join(' et ')) : text.slice(sl.from, sl.to);
+    pos = sl.to;
+  }
+  out += text.slice(pos);
+  return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
 function defaultInventory() {
@@ -470,6 +537,20 @@ function draft() {
     otherProfs: st.otherProfs,
   });
   ch.raceChoices = { ...st.raceChoices };
+  // armes et armures reconnues → Notes → Équipement (armure et bouclier portés d'office)
+  const { gear, rest } = splitGear(ch.inventory);
+  let body = false;
+  let shield = false;
+  ch.gear = gear.map((g) => {
+    const e = { uid: newId(), kind: g.kind, ref: g.ref, ...(g.qty > 1 ? { qty: g.qty } : {}) };
+    if (g.kind === 'armor') {
+      const isShield = g.ref === 'shield';
+      e.equipped = isShield ? !shield : !body;
+      if (isShield) shield = true; else body = true;
+    }
+    return e;
+  });
+  ch.inventory = rest;
   return ch;
 }
 
@@ -592,7 +673,8 @@ function bind(app) {
     else if (t.name === 'classskill') { if (toggle(st.classSkills, DB.classById[st.classId].skillChoice.choose)) redraw(); }
     else if (t.name === 'extraskill') toggle(st.extraSkills, raceObj().extraSkills);
     else if (t.name === 'fopt') st.featureChoices[t.dataset.feature] = t.value;
-    else if (t.dataset.equip) { st.equip[t.dataset.equip] = t.value; st.inventory = undefined; }
+    else if (t.dataset.equip) { st.equip[t.dataset.equip] = t.value; st.inventory = undefined; redraw(); }
+    else if (t.dataset.pick) { st.equipPick[t.dataset.pick] = t.value; st.inventory = undefined; redraw(); }
     else if (t.name === 'method') { st.method = t.value; redraw(); }
     else if (t.name === 'std') { st.standard[t.dataset.ab] = t.value ? Number(t.value) : null; redraw(); }
     else if (t.name === 'man') redraw();

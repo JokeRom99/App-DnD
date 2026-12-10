@@ -465,3 +465,19 @@ dialog.filters-open footer { display: none; }
 .gear-card .act-sub:first-of-type { margin-top: .2rem; }
 .gear-card > button.block { margin: .45rem 0 .2rem; }
 .gear-card .field { margin-top: .3rem; }
+
+/* Création : détails « + » des armes et armures, menus d'arme au choix */
+.eq-sub { margin: .1rem 0 .6rem 2.1rem; }
+.eq-list { display: grid; gap: .3rem; margin: .3rem 0 .5rem; }
+.equip-choice > .eq-sub .eq-list { margin-top: 0; }
+.eq-det { border: 1px solid var(--line); border-radius: 8px; padding: .3rem .55rem; background: rgb(0 0 0 / .18); }
+.eq-det > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; }
+.eq-det > summary::-webkit-details-marker { display: none; }
+.eq-det > summary small { flex-basis: 100%; padding-left: 2rem; color: var(--muted); font-size: .8rem; }
+.eq-plus { flex: none; width: 1.5rem; height: 1.5rem; border: 1px solid var(--gold, #c9973f); border-radius: 50%; display: inline-grid; place-items: center; color: #f0c45a; font-size: 1rem; line-height: 1; }
+.eq-plus::before { content: '+'; }
+.eq-det[open] .eq-plus { background: #3a160b; border-color: var(--ember); color: #ffb27a; }
+.eq-det[open] .eq-plus::before { content: '−'; }
+.eq-det .meta { margin: .4rem 0 .1rem; }
+.eq-pick { display: grid; gap: .3rem; margin: .3rem 0; }
+.eq-pick select { width: 100%; }
