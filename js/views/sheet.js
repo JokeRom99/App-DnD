@@ -2,6 +2,7 @@
 import { DB, nm, ABILITIES, abbr, abilityName, spellLink, spellById, spellList } from '../data.js';
 import { mountFilters } from '../filters.js';
 import * as A from '../actions.js';
+import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, wornArmor, armorBase, armorProficient } from '../gear.js';
 import { library } from '../library.js';
 import { CATEGORIES, RARITY_LABELS, MAX_ATTUNED, rarityRank, canAttune, itemLabel, itemActive, effectText, itemBonuses } from '../items.js';
 import * as R from '../rules.js';
@@ -138,7 +139,7 @@ function tabCombat(ch) {
       </div>
     </section>
     <section class="emblems">
-      <button class="tile ca" data-act="ac">${crest()}<span><span class="label">Classe d'armure</span><b>${R.armorClass(ch)}</b><small>${itemBonuses(ch).ac ? `dont ${signed(itemBonuses(ch).ac)} objets` : ch.ac == null ? 'sans armure' : 'toucher pour modifier'}</small></span></button>
+      <button class="tile ca" data-act="ac">${crest()}<span><span class="label">Classe d'armure</span><b>${R.armorClass(ch)}</b><small>${itemBonuses(ch).ac ? `dont ${signed(itemBonuses(ch).ac)} objets` : ch.ac == null ? acSource(ch) : 'saisie à la main'}</small></span></button>
       <div class="tile">${plate(11)}${icon('i-hourglass', 'wm br')}<span class="label">Initiative</span><b>${signed(R.initiative(ch))}</b></div>
       <div class="tile">${plate(23)}${icon('i-wing', 'wm br')}<span class="label">Vitesse</span><b>${R.speed(ch)}</b><small>pieds · ${Math.round(R.speed(ch) * 0.3)} m</small></div>
       <div class="tile">${plate(37)}${icon('i-laurel', 'wm br')}<span class="label">Maîtrise</span><b>${signed(R.profBonus(ch))}</b></div>
@@ -574,6 +575,130 @@ function tabFeatures(ch) {
     <p class="hint">Classement automatique d'après le texte des règles.</p>`;
 }
 
+// --- Équipement non magique : armes et armures du SRD -----------------------------------------
+
+const NM = '<small class="nonmagic">non magique</small>';
+const kg = (n) => `${String(n).replace('.', ',')} kg`;
+function weaponMeta(ch, w) {
+  const a = A.weaponAttack(ch, w);
+  return `<dl class="meta"><dt>Type</dt><dd>${WEAPON_CATS[w.cat]}, ${w.ranged ? 'à distance' : 'corps à corps'}</dd>
+    <dt>Dégâts</dt><dd>${esc(w.dmg)} ${DMG_TYPES[w.type]}</dd>
+    ${w.props ? `<dt>Propriétés</dt><dd>${esc(w.props)}</dd>` : ''}
+    <dt>Pour toi</dt><dd>attaque ${signed(a.hit)} · dégâts ${esc(a.dmg)}</dd></dl>
+    ${a.prof ? '' : '<p class="hint">Tu ne maîtrises pas cette arme : ton bonus de maîtrise ne s\'ajoute pas à l\'attaque.</p>'}`;
+}
+function armorWarnings(ch, a) {
+  const w = [];
+  if (!armorProficient(R.cls(ch).proficiencies, ch.otherProfs, a)) w.push(a.type === 's' ? 'Tu ne maîtrises pas les boucliers.' : 'Tu ne maîtrises pas ce type d\'armure : désavantage aux tests, jets de sauvegarde et attaques de Force ou de Dextérité, et pas de sorts.');
+  if (a.str && R.score(ch, 'str') < a.str) w.push(`Force ${a.str} requise : sinon ta vitesse baisse de 3 m.`);
+  if (a.stealth) w.push('Désavantage aux tests de Dextérité (Discrétion).');
+  return w;
+}
+function armorMeta(ch, a) {
+  const dex = R.abilityMod(ch, 'dex');
+  const ca = a.type === 's' ? '+2' : `${a.ac}${a.type === 'l' ? ' + Dex' : a.type === 'm' ? ' + Dex (max 2)' : ''}`;
+  return `<dl class="meta"><dt>Type</dt><dd>${ARMOR_TYPES[a.type]}</dd><dt>CA</dt><dd>${ca}${a.type === 's' || armorBase(a, dex) === a.ac ? '' : ` → ${armorBase(a, dex)} pour toi`}</dd>
+    ${a.str ? `<dt>Force</dt><dd>${a.str} minimum</dd>` : ''}<dt>Poids</dt><dd>${kg(a.kg)}</dd><dt>Prix</dt><dd>${a.gp} po</dd></dl>
+    ${armorWarnings(ch, a).map((t) => `<p class="hint">${t}</p>`).join('')}`;
+}
+
+function acSource(ch) {
+  const { armor, shield } = wornArmor(ch);
+  return [armor ? armor.fr.replace(/^Armure (de |d')/, '').replace(/^./, (c) => c.toUpperCase()) : 'sans armure', shield ? 'bouclier' : ''].filter(Boolean).join(' + ');
+}
+
+function gearSection(ch) {
+  const gear = ch.gear || [];
+  const weapons = gear.filter((g) => g.kind === 'weapon').map((g) => ({ g, w: WEAPONS.find((x) => x.id === g.ref) })).filter((x) => x.w);
+  const armors = gear.filter((g) => g.kind === 'armor').map((g) => ({ g, a: ARMORS.find((x) => x.id === g.ref) })).filter((x) => x.a);
+  const del = (g) => `<button class="danger" data-act="del-gear" data-id="${g.uid}">Retirer</button>`;
+  return `<section class="card gear-card">
+    <h3>Équipement</h3>
+    <h4 class="act-sub">Armes</h4>
+    ${weapons.map(({ g, w }) => {
+      const a = A.weaponAttack(ch, w);
+      return rule(`${esc(w.fr)} ${NM} <span class="atk">${signed(a.hit)} · ${esc(a.dmg)}</span>`, null, weaponMeta(ch, w) + del(g));
+    }).join('') || '<p class="empty">Aucune arme.</p>'}
+    <button class="block" data-act="add-weapons">＋ Ajouter une arme ${NM}</button>
+    <h4 class="act-sub">Armures</h4>
+    ${armors.map(({ g, a }) => `<div class="mi-head">${rule(`${esc(a.fr)} ${NM}${armorWarnings(ch, a).length ? ' <span class="tag">!</span>' : ''}`, null, armorMeta(ch, a) + del(g))}
+      <span class="mi-tog"><button class="chip ${g.equipped ? 'on' : ''}" data-act="gear-wear" data-id="${g.uid}">${g.equipped ? '✓ ' : ''}Portée</button></span></div>`).join('')
+      || '<p class="empty">Aucune armure.</p>'}
+    ${armors.length ? `<p class="hint">L'armure et le bouclier portés comptent dans la CA${ch.ac != null ? ', sauf si tu as saisi ta CA à la main' : ''}.</p>` : ''}
+    <button class="block" data-act="add-armors">＋ Ajouter une armure ${NM}</button>
+    <h4 class="act-sub">Autre équipement</h4>
+    <label class="field"><textarea data-note="inventory" rows="6" aria-label="Autre équipement">${esc(ch.inventory || '')}</textarea></label>
+  </section>`;
+}
+
+async function pickGear(ch, kind) {
+  const weapon = kind === 'weapon';
+  const opt = (pairs) => pairs.map(([v, label]) => ({ v, label }));
+  const PROPS = ['finesse', 'légère', 'lourde', 'lancer', 'allonge', 'à deux mains', 'polyvalente', 'munitions', 'chargement'];
+  let ctl;
+  const chosen = await modal({
+    title: weapon ? 'Ajouter une arme' : 'Ajouter une armure', body: `<p class="hint">${weapon ? 'Armes ordinaires, non magiques.' : 'Armures et bouclier ordinaires, non magiques.'} Pour une arme ou une armure magique, passe par Combat → Objets magiques.</p><div class="filtered"></div>`,
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
+    onOpen: (d) => {
+      ctl = mountFilters(d.querySelector('.filtered'), weapon ? {
+        key: 'weapons', items: WEAPONS, noun: ['arme', 'armes'], placeholder: 'Rechercher une arme (FR ou EN)…',
+        text: (w) => `${w.fr} ${w.en}`,
+        row: (w) => `<span>${esc(w.fr)}</span><small>${esc(w.dmg)} ${DMG_TYPES[w.type]} · ${w.cat === 's' ? 'courante' : 'de guerre'}${w.ranged ? ' · distance' : ''}</small>`,
+        detail: (w) => weaponMeta(ch, w),
+        sorts: { name: (a, b) => a.fr.localeCompare(b.fr, 'fr'), cat: (a, b) => a.cat.localeCompare(b.cat) * -1 || a.fr.localeCompare(b.fr, 'fr') },
+        defaults: { sort: ['cat'] },
+        groups: [
+          { id: 'sort', label: 'Trier par', one: true, options: opt([['cat', 'Catégorie puis nom'], ['name', 'Nom']]) },
+          { id: 'cat', label: 'Catégorie', test: (w, v) => v.includes(w.cat), options: opt([['s', 'Courante'], ['m', 'De guerre']]) },
+          { id: 'range', label: 'Portée', test: (w, v) => v.includes(w.ranged ? 'r' : 'm'), options: opt([['m', 'Corps à corps'], ['r', 'À distance']]) },
+          { id: 'dmg', label: 'Dégâts', test: (w, v) => v.includes(w.type), options: opt([['t', 'Tranchant'], ['p', 'Perforant'], ['c', 'Contondant']]) },
+          { id: 'props', label: 'Propriétés', test: (w, v) => v.every((p) => w.props.includes(p)), options: PROPS.map((p) => ({ v: p, label: p.charAt(0).toUpperCase() + p.slice(1) })) },
+          { id: 'prof', label: 'Maîtrise', test: (w) => A.proficient(ch, w), options: [{ v: 'yes', label: 'Seulement les armes que je maîtrise', short: 'maîtrisées' }] },
+        ],
+      } : {
+        key: 'armors', items: ARMORS, noun: ['armure', 'armures'], placeholder: 'Rechercher une armure (FR ou EN)…',
+        text: (a) => `${a.fr} ${a.en}`,
+        row: (a) => `<span>${esc(a.fr)}</span><small>${a.type === 's' ? 'CA +2' : `CA ${a.ac}${a.type === 'l' ? ' + Dex' : a.type === 'm' ? ' + Dex (max 2)' : ''}`} · ${ARMOR_TYPES[a.type].replace('Armure ', '').toLowerCase()}</small>`,
+        detail: (a) => armorMeta(ch, a),
+        sorts: { type: () => 0, name: (a, b) => a.fr.localeCompare(b.fr, 'fr') },
+        defaults: { sort: ['type'] },
+        groups: [
+          { id: 'sort', label: 'Trier par', one: true, options: opt([['type', 'Type puis CA'], ['name', 'Nom']]) },
+          { id: 'type', label: 'Type', test: (a, v) => v.includes(a.type), options: Object.entries(ARMOR_TYPES).map(([v, label]) => ({ v, label })) },
+          { id: 'stealth', label: 'Discrétion', test: (a) => !a.stealth, options: [{ v: 'ok', label: 'Sans désavantage en Discrétion', short: 'discrète' }] },
+          { id: 'prof', label: 'Maîtrise', test: (a) => armorProficient(R.cls(ch).proficiencies, ch.otherProfs, a), options: [{ v: 'yes', label: 'Seulement celles que je maîtrise', short: 'maîtrisées' }] },
+        ],
+      });
+    },
+  });
+  return chosen?.length ? chosen : null;
+}
+
+async function addGear(ch, update, kind) {
+  const chosen = await pickGear(ch, kind);
+  if (!chosen) return;
+  const table = kind === 'weapon' ? WEAPONS : ARMORS;
+  const before = R.armorClass(ch);
+  update(() => {
+    ch.gear ||= [];
+    for (const ref of chosen) {
+      const entry = { uid: newId(), kind, ref };
+      if (kind === 'armor') {
+        const a = ARMORS.find((x) => x.id === ref);
+        // portée d'office si rien d'équivalent n'est déjà porté (une armure, un bouclier)
+        const { armor, shield } = wornArmor(ch);
+        entry.equipped = a.type === 's' ? !shield : !armor;
+      }
+      ch.gear.push(entry);
+    }
+    R.log(ch, `${kind === 'weapon' ? 'Arme' : 'Armure'}${chosen.length > 1 ? 's' : ''} ajoutée${chosen.length > 1 ? 's' : ''} : ${chosen.map((id) => table.find((x) => x.id === id).fr).join(', ')}.`);
+  });
+  if (kind === 'armor' && ch.ac != null && R.defaultAC(ch) !== ch.ac
+    && await confirmBox('Classe d\'armure', `Ta CA est saisie à la main (${ch.ac}). Utiliser la CA calculée avec ton armure (${R.defaultAC(ch)}) ?`, 'Utiliser')) {
+    update(() => { ch.ac = null; R.log(ch, `Classe d'armure calculée : ${R.armorClass(ch)}.`); });
+  } else if (kind === 'armor' && R.armorClass(ch) !== before) toast(`Classe d'armure : ${R.armorClass(ch)}`);
+}
+
 // --- Onglet Notes -------------------------------------------------------------------------
 
 function tabNotes(ch) {
@@ -585,7 +710,7 @@ function tabNotes(ch) {
       <div class="money">${[['pp', 'pp'], ['gp', 'po'], ['sp', 'pa'], ['cp', 'pc']].map(([k, l]) => `<label>${l}
         <input type="number" inputmode="numeric" data-money="${k}" value="${ch.money[k] || 0}"></label>`).join('')}</div>
     </section>
-    ${field('inventory', 'Équipement', 8)}
+    ${gearSection(ch)}
     ${field('languages', 'Langues', 2)}
     ${field('otherProfs', 'Autres maîtrises (armes, armures, outils)', 3)}
     ${field('personality', 'Personnalité, idéaux, liens, défauts', 4)}
@@ -798,7 +923,7 @@ async function onClick(e, ch, update) {
     case 'ac': {
       const r = await modal({
         title: 'Classe d\'armure',
-        body: `<p>Saisis ta CA avec armure et bouclier. Laisse vide pour utiliser la CA sans armure (${R.defaultAC(ch)}).</p>
+        body: `<p>Saisis ta CA à la main, ou laisse vide pour la CA calculée (${R.defaultAC(ch)} : ${acSource(ch)}). Ajoute ton armure et ton bouclier dans Notes → Équipement pour qu'ils comptent tout seuls.</p>
           ${itemBonuses(ch).ac ? `<p class="hint">Sans les objets magiques : leur bonus (${signed(itemBonuses(ch).ac)}) s'ajoute tout seul.</p>` : ''}
           <input type="number" inputmode="numeric" name="ac" class="big-input" value="${ch.ac ?? ''}">`,
         buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => ({ v: d.querySelector('[name=ac]').value }) }],
@@ -806,7 +931,7 @@ async function onClick(e, ch, update) {
       if (r) update(() => {
         const v = parseInt(r.v, 10);
         ch.ac = Number.isNaN(v) ? null : v;
-        R.log(ch, `Classe d'armure : ${ch.ac ?? `sans armure (${R.defaultAC(ch)})`}.`);
+        R.log(ch, `Classe d'armure : ${ch.ac ?? `${R.defaultAC(ch)} (${acSource(ch)})`}.`);
       });
       break;
     }
@@ -857,6 +982,24 @@ async function onClick(e, ch, update) {
     case 'add-spells': addSpells(ch, update); break;
     case 'view-spells': viewSpells(ch); break;
     case 'add-items': addItems(ch, update); break;
+    case 'add-weapons': addGear(ch, update, 'weapon'); break;
+    case 'add-armors': addGear(ch, update, 'armor'); break;
+    case 'gear-wear': update(() => {
+      const g = ch.gear.find((x) => x.uid === b.dataset.id);
+      const a = ARMORS.find((x) => x.id === g.ref);
+      g.equipped = !g.equipped;
+      // une seule armure (et un seul bouclier) portée à la fois
+      if (g.equipped) for (const o of ch.gear) if (o !== g && o.kind === 'armor' && (ARMORS.find((x) => x.id === o.ref)?.type === 's') === (a.type === 's')) o.equipped = false;
+      R.log(ch, `${a.fr} : ${g.equipped ? 'portée' : 'retirée'} (CA ${R.armorClass(ch)}).`);
+    }); break;
+    case 'del-gear': {
+      const g = ch.gear.find((x) => x.uid === b.dataset.id);
+      const ref = (g.kind === 'weapon' ? WEAPONS : ARMORS).find((x) => x.id === g.ref);
+      if (await confirmBox('Retirer', `Retirer « ${ref.fr} » de l'équipement ?`, 'Retirer', true)) {
+        update(() => { ch.gear = ch.gear.filter((x) => x !== g); R.log(ch, `${g.kind === 'weapon' ? 'Arme' : 'Armure'} retirée : ${ref.fr}.`); });
+      }
+      break;
+    }
     case 'item-equip': update(() => {
       const it = ch.items.find((x) => x.uid === b.dataset.id);
       it.equipped = !it.equipped;

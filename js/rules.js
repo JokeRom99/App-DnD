@@ -1,6 +1,7 @@
 // Calculs de règles D&D 5e (2014) à partir de la fiche d'un personnage.
 import { DB, ABILITIES, spellList } from './data.js';
 import { itemBonuses } from './items.js';
+import { wornArmor, armorBase } from './gear.js';
 
 export const mod = (score) => Math.floor((score - 10) / 2);
 
@@ -126,10 +127,13 @@ export function initiative(ch) { const ib = itemBonuses(ch); return abilityMod(c
 /** Classe d'armure par défaut (sans armure), sauf si le joueur l'a saisie. */
 export function defaultAC(ch) {
   const dex = abilityMod(ch, 'dex');
-  if (ch.classId === 'barbarian') return 10 + dex + abilityMod(ch, 'con');
-  if (ch.classId === 'monk') return 10 + dex + abilityMod(ch, 'wis');
-  if (ch.subclassId === 'draconic') return 13 + dex;
-  return 10 + dex;
+  const { armor, shield } = wornArmor(ch);
+  const sh = shield ? 2 : 0;
+  if (armor) return armorBase(armor, dex) + sh;
+  if (ch.classId === 'barbarian') return 10 + dex + abilityMod(ch, 'con') + sh;
+  if (ch.classId === 'monk' && !shield) return 10 + dex + abilityMod(ch, 'wis');
+  if (ch.subclassId === 'draconic') return 13 + dex + sh;
+  return 10 + dex + sh;
 }
 
 /** CA saisie (ou sans armure), plus les bonus des objets magiques équipés. */

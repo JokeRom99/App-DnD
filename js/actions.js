@@ -3,46 +3,7 @@ import { nm, spellById } from './data.js';
 import { itemLabel, itemActive } from './items.js';
 import * as R from './rules.js';
 
-// Armes du SRD 5.1 : [id, nom anglais, nom français, dégâts, type, catégorie, distance ?, propriétés]
-const W = [
-  ['club', 'Club', 'Gourdin', '1d4', 'c', 's', 0, 'légère'],
-  ['dagger', 'Dagger', 'Dague', '1d4', 'p', 's', 0, 'finesse, légère, lancer (6/18 m)'],
-  ['greatclub', 'Greatclub', 'Massue', '1d8', 'c', 's', 0, 'à deux mains'],
-  ['handaxe', 'Handaxe', 'Hachette', '1d6', 't', 's', 0, 'légère, lancer (6/18 m)'],
-  ['javelin', 'Javelin', 'Javeline', '1d6', 'p', 's', 0, 'lancer (9/36 m)'],
-  ['light-hammer', 'Light hammer', 'Marteau léger', '1d4', 'c', 's', 0, 'légère, lancer (6/18 m)'],
-  ['mace', 'Mace', "Masse d'armes", '1d6', 'c', 's', 0, ''],
-  ['quarterstaff', 'Quarterstaff', 'Bâton', '1d6', 'c', 's', 0, 'polyvalente (1d8)'],
-  ['sickle', 'Sickle', 'Serpe', '1d4', 't', 's', 0, 'légère'],
-  ['spear', 'Spear', 'Lance', '1d6', 'p', 's', 0, 'lancer (6/18 m), polyvalente (1d8)'],
-  ['light-crossbow', 'Light crossbow', 'Arbalète légère', '1d8', 'p', 's', 1, 'munitions (24/96 m), chargement, à deux mains'],
-  ['dart', 'Dart', 'Fléchette', '1d4', 'p', 's', 1, 'finesse, lancer (6/18 m)'],
-  ['shortbow', 'Shortbow', 'Arc court', '1d6', 'p', 's', 1, 'munitions (24/96 m), à deux mains'],
-  ['sling', 'Sling', 'Fronde', '1d4', 'c', 's', 1, 'munitions (9/36 m)'],
-  ['battleaxe', 'Battleaxe', "Hache d'armes", '1d8', 't', 'm', 0, 'polyvalente (1d10)'],
-  ['flail', 'Flail', 'Fléau', '1d8', 'c', 'm', 0, ''],
-  ['glaive', 'Glaive', 'Coutille', '1d10', 't', 'm', 0, 'lourde, allonge, à deux mains'],
-  ['greataxe', 'Greataxe', 'Hache à deux mains', '1d12', 't', 'm', 0, 'lourde, à deux mains'],
-  ['greatsword', 'Greatsword', 'Épée à deux mains', '2d6', 't', 'm', 0, 'lourde, à deux mains'],
-  ['halberd', 'Halberd', 'Hallebarde', '1d10', 't', 'm', 0, 'lourde, allonge, à deux mains'],
-  ['lance', 'Lance', "Lance d'arçon", '1d12', 'p', 'm', 0, 'allonge, spéciale'],
-  ['longsword', 'Longsword', 'Épée longue', '1d8', 't', 'm', 0, 'polyvalente (1d10)'],
-  ['maul', 'Maul', "Maillet d'armes", '2d6', 'c', 'm', 0, 'lourde, à deux mains'],
-  ['morningstar', 'Morningstar', 'Morgenstern', '1d8', 'p', 'm', 0, ''],
-  ['pike', 'Pike', 'Pique', '1d10', 'p', 'm', 0, 'lourde, allonge, à deux mains'],
-  ['rapier', 'Rapier', 'Rapière', '1d8', 'p', 'm', 0, 'finesse'],
-  ['scimitar', 'Scimitar', 'Cimeterre', '1d6', 't', 'm', 0, 'finesse, légère'],
-  ['shortsword', 'Shortsword', 'Épée courte', '1d6', 'p', 'm', 0, 'finesse, légère'],
-  ['trident', 'Trident', 'Trident', '1d6', 'p', 'm', 0, 'lancer (6/18 m), polyvalente (1d8)'],
-  ['war-pick', 'War pick', 'Pic de guerre', '1d8', 'p', 'm', 0, ''],
-  ['warhammer', 'Warhammer', 'Marteau de guerre', '1d8', 'c', 'm', 0, 'polyvalente (1d10)'],
-  ['whip', 'Whip', 'Fouet', '1d4', 't', 'm', 0, 'finesse, allonge'],
-  ['blowgun', 'Blowgun', 'Sarbacane', '1', 'p', 'm', 1, 'munitions (7,5/30 m), chargement'],
-  ['hand-crossbow', 'Hand crossbow', 'Arbalète de poing', '1d6', 'p', 'm', 1, 'munitions (9/36 m), légère, chargement'],
-  ['heavy-crossbow', 'Heavy crossbow', 'Arbalète lourde', '1d10', 'p', 'm', 1, 'munitions (30/120 m), lourde, chargement, à deux mains'],
-  ['longbow', 'Longbow', 'Arc long', '1d8', 'p', 'm', 1, 'munitions (45/180 m), lourde, à deux mains'],
-].map(([id, en, fr, dmg, type, cat, ranged, props]) => ({ id, en, fr, dmg, type, cat, ranged: !!ranged, props }));
-const TYPE = { c: 'contondant', p: 'perforant', t: 'tranchant' };
+import { WEAPONS as W, DMG_TYPES as TYPE } from './gear.js';
 
 const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const nameRe = (n) => new RegExp(`(^|[^a-z])${fold(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, 's?[ -]')}(e?s)?(?![a-z])`);
@@ -50,7 +11,8 @@ const nameRe = (n) => new RegExp(`(^|[^a-z])${fold(n).replace(/[.*+?^${}()|[\]\\
 /** Armes repérées dans l'équipement (texte libre, en anglais ou en français). */
 export function weaponsOf(ch) {
   let text = fold(ch.inventory || '');
-  const found = [];
+  const found = (ch.gear || []).filter((g) => g.kind === 'weapon').map((g) => W.find((w) => w.id === g.ref)).filter(Boolean)
+    .filter((w, i, a) => a.indexOf(w) === i);
   // Les noms les plus longs d'abord (« arbalète légère » avant « lance »…)
   const names = W.flatMap((w) => [[w.en, w], [w.fr, w]]).sort((a, b) => b[0].length - a[0].length);
   for (const [n, w] of names) {
@@ -63,7 +25,7 @@ export function weaponsOf(ch) {
   return found;
 }
 
-function proficient(ch, w) {
+export function proficient(ch, w) {
   const profs = fold([...(R.cls(ch).proficiencies || []), ch.otherProfs || ''].join(', '));
   if (profs.includes(w.cat === 's' ? 'simple weapons' : 'martial weapons')) return true;
   if (/armes (courantes|simples)/.test(profs) && w.cat === 's') return true;
