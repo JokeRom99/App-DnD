@@ -637,13 +637,13 @@ async function pickGear(ch, kind) {
   const PROPS = ['finesse', 'légère', 'lourde', 'lancer', 'allonge', 'à deux mains', 'polyvalente', 'munitions', 'chargement'];
   let ctl;
   const chosen = await modal({
-    title: weapon ? 'Ajouter une arme' : 'Ajouter une armure', body: `<p class="hint">${weapon ? 'Armes ordinaires, non magiques.' : 'Armures et bouclier ordinaires, non magiques.'} Pour une arme ou une armure magique, passe par Combat → Objets magiques.</p><div class="filtered"></div>`,
+    title: weapon ? 'Ajouter une arme' : 'Ajouter une armure', body: `<p class="hint">${weapon ? 'Armes ordinaires, non magiques.' : 'Armures et bouclier ordinaires, non magiques.'} Pour une arme ou une armure magique, passe par Combat → Objets magiques. <span class="noprof">En rouge</span> : tu ne la maîtrises pas (ajout possible quand même).</p><div class="filtered"></div>`,
     buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
     onOpen: (d) => {
       ctl = mountFilters(d.querySelector('.filtered'), weapon ? {
         key: 'weapons', items: WEAPONS, noun: ['arme', 'armes'], placeholder: 'Rechercher une arme (FR ou EN)…',
         text: (w) => `${w.fr} ${w.en}`,
-        row: (w) => `<span>${esc(w.fr)}</span><small>${esc(w.dmg)} ${DMG_TYPES[w.type]} · ${w.cat === 's' ? 'courante' : 'de guerre'}${w.ranged ? ' · distance' : ''}</small>`,
+        row: (w) => `<span class="${A.proficient(ch, w) ? '' : 'noprof'}">${esc(w.fr)}</span><small>${esc(w.dmg)} ${DMG_TYPES[w.type]} · ${w.cat === 's' ? 'courante' : 'de guerre'}${w.ranged ? ' · distance' : ''}</small>`,
         detail: (w) => weaponMeta(ch, w),
         sorts: { name: (a, b) => a.fr.localeCompare(b.fr, 'fr'), cat: (a, b) => a.cat.localeCompare(b.cat) * -1 || a.fr.localeCompare(b.fr, 'fr') },
         defaults: { sort: ['cat'] },
@@ -658,7 +658,7 @@ async function pickGear(ch, kind) {
       } : {
         key: 'armors', items: ARMORS, noun: ['armure', 'armures'], placeholder: 'Rechercher une armure (FR ou EN)…',
         text: (a) => `${a.fr} ${a.en}`,
-        row: (a) => `<span>${esc(a.fr)}</span><small>${a.type === 's' ? 'CA +2' : `CA ${a.ac}${a.type === 'l' ? ' + Dex' : a.type === 'm' ? ' + Dex (max 2)' : ''}`} · ${ARMOR_TYPES[a.type].replace('Armure ', '').toLowerCase()}</small>`,
+        row: (a) => `<span class="${armorProficient(R.cls(ch).proficiencies, ch.otherProfs, a) ? '' : 'noprof'}">${esc(a.fr)}</span><small>${a.type === 's' ? 'CA +2' : `CA ${a.ac}${a.type === 'l' ? ' + Dex' : a.type === 'm' ? ' + Dex (max 2)' : ''}`} · ${ARMOR_TYPES[a.type].replace('Armure ', '').toLowerCase()}</small>`,
         detail: (a) => armorMeta(ch, a),
         sorts: { type: () => 0, name: (a, b) => a.fr.localeCompare(b.fr, 'fr') },
         defaults: { sort: ['type'] },
