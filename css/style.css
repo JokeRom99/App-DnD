@@ -516,3 +516,15 @@ dialog.filters-open footer { display: none; }
 .res-info { margin: -.2rem 0 .5rem 2rem; padding: .4rem .6rem; border-left: 2px solid var(--line); font-size: .92rem; }
 .res-feat + .res-feat { margin-top: .5rem; }
 .res-feat p { margin: .25rem 0; }
+/* Forme sauvage : formes possibles */
+.ws-line { display: block; font-size: .82rem; color: #f0c45a; margin-top: .15rem; font-weight: 400; }
+.ws-box { margin: .4rem 0 .8rem; padding: .6rem; border: 1px solid var(--line); border-radius: 8px; background: rgb(0 0 0 / .15); }
+.ws-rule { font-size: .9rem; margin-bottom: .4rem; }
+.ws-chips { margin: .3rem 0; }
+.ws-box .eq-det { margin: .3rem 0; }
+.ws-search { width: 100%; margin: .3rem 0; }
+.ws-ab { display: grid; grid-template-columns: repeat(6, 1fr); gap: .2rem; text-align: center; font-size: .8rem; margin: .3rem 0; }
+.ws-ab span { display: grid; }
+.ws-ab small { color: var(--muted); }
+.ws-list { margin: .3rem 0; padding-left: 1.1rem; }
+.ws-list li { margin: .15rem 0; }

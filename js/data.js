@@ -31,6 +31,7 @@ function bilingual(obj, frFields) {
 }
 function prepareFrench(fr) {
   for (const [id, name] of Object.entries(fr.spellNames || {})) if (DB.spellById[id] && !DB.spellById[id].fr) DB.spellById[id].fr = name;
+  for (const b of DB.beasts || []) { const f = fr.beasts?.[b.id]; if (f) { b.fr = f.fr; b.more = f; } }
   for (const [id, f] of Object.entries(fr.features || {})) bilingual(DB.features[id], { en: f.fr, desc: f.desc });
   for (const [id, t] of Object.entries(fr.traits || {})) bilingual(DB.traits[id], { en: t.fr, desc: t.desc });
   for (const [id, desc] of Object.entries(fr.conditions || {})) bilingual(DB.conditionById[id], { desc });

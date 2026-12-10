@@ -276,7 +276,10 @@ export function resources(ch) {
       add('channel-divinity', 'Conduit divin', cs.channel_divinity_charges || 0, 'short');
       break;
     case 'druid':
-      if (L >= 2 && L < 20) add('wild-shape', 'Forme sauvage', 2, 'short', `FP max : ${cs.wild_shape_max_cr}`);
+      if (L >= 2 && L < 20) {
+        const w = wildShapeLimits(ch);
+        add('wild-shape', 'Forme sauvage', 2, 'short', `FP max : ${crText(w.cr)}${w.noFly ? ' · pas de vol' : ''}${w.noSwim ? ' ni de nage' : ''}${w.moon ? ' · Cercle de la Lune' : ''}`);
+      }
       break;
     case 'fighter':
       add('second-wind', 'Second souffle', 1, 'short', `Récupère 1d10 + ${L} PV`);
@@ -305,6 +308,40 @@ export function resources(ch) {
   if (ch.raceId === 'half-orc') add('relentless-endurance', 'Endurance implacable', 1, 'long');
   if (ch.raceId === 'halfling') { /* Chanceux : pas de compteur */ }
   return r;
+}
+
+// --- Forme sauvage ------------------------------------------------------------------------
+
+/** FP écrit comme dans les règles : 1/8, 1/4, 1/2, 1, 2… */
+export function crText(cr) { return { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' }[cr] || String(cr); }
+
+/** Vrai pour le Cercle de la Lune (repéré par son nom : la sous-classe vient de la bibliothèque). */
+export function isMoonCircle(ch) {
+  if (ch.classId !== 'druid') return false;
+  const sc = subclass(ch);
+  const n = String(sc?.fr || sc?.en || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return /\blune\b|\bmoon\b/.test(n);
+}
+
+/**
+ * Limites de la Forme sauvage au niveau du druide : FP maximum, vol et nage interdits,
+ * élémentaires (Cercle de la Lune, niveau 10).
+ */
+export function wildShapeLimits(ch) {
+  const L = ch.level;
+  const moon = isMoonCircle(ch);
+  let cr = L >= 8 ? 1 : L >= 4 ? 0.5 : 0.25;
+  if (moon) cr = L >= 6 ? Math.floor(L / 3) : 1;
+  return { cr, noFly: L < 8, noSwim: L < 4, moon, elementals: moon && L >= 10 };
+}
+
+/** Bêtes (et élémentaires) dont le druide peut prendre la forme. */
+export function wildShapeForms(ch) {
+  const w = wildShapeLimits(ch);
+  const beasts = (DB.beasts || []).filter((b) => b.type === 'beast' && b.cr <= w.cr
+    && !(w.noFly && b.speed.fly) && !(w.noSwim && b.speed.swim));
+  const elementals = w.elementals ? (DB.beasts || []).filter((b) => b.type === 'elemental') : [];
+  return { ...w, beasts, elementals };
 }
 
 export function slotsResetOnShortRest(ch) { return ch.classId === 'warlock'; }

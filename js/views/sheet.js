@@ -10,6 +10,7 @@ import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
 import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.js';
+import { wildShapeLine, wildShapeBox, filterWildShape } from '../wildshape.js';
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
@@ -594,8 +595,16 @@ function tabFeatures(ch) {
       it.desc, charges ? `<div class="res"><span>Charges${it.effects.recharge ? ` <small>recharge ${esc(it.effects.recharge)}</small>` : ''}</span>${pips('item', it.uid, charges, it.used || 0)}</div>` : ''));
   }
 
-  // Capacités de classe
-  for (const f of R.currentFeatures(ch)) {
+  // Capacités de classe (la Forme sauvage n'apparaît qu'une fois, avec les formes possibles)
+  const feats = R.currentFeatures(ch);
+  const lastWild = feats.filter((f) => f.id.startsWith('wild-shape')).at(-1);
+  for (const f of feats) {
+    if (f.id.startsWith('wild-shape') && f !== lastWild) continue;
+    if (f === lastWild) {
+      push('action', 'Capacités', `<details class="rule ws-rule-card"><summary>${esc(f.name)} ${origin(`${esc(nm(c))} · niv. ${f.level}`)}${wildShapeLine(ch)}</summary>
+        ${wildShapeBox(ch)}${paragraphs(f.desc)}</details>`);
+      continue;
+    }
     const opts = [ch.featureChoices?.[f.id]].flat().filter((o) => o && DB.features[o]);
     const extra = opts.map((o) => `<div class="chosen"><b>Choix : ${esc(DB.features[o].en)}</b>${paragraphs(DB.features[o].desc)}</div>`).join('');
     const kind = A.kindOf([...(f.desc || []), ...opts.flatMap((o) => DB.features[o].desc)], f.id);
@@ -1182,6 +1191,12 @@ async function onClick(e, ch, update) {
       });
       break;
     }
+    case 'ws-move': {
+      const box = b.closest('.ws-box');
+      for (const x of box.querySelectorAll('[data-act=ws-move]')) x.classList.toggle('on', x === b);
+      filterWildShape(box);
+      break;
+    }
     case 'res-info': {
       const id = b.dataset.id;
       const open = !openRes.has(id);
@@ -1234,6 +1249,7 @@ function onChange(e, ch, update) {
 let noteTimer;
 function onInput(e, ch) {
   const t = e.target;
+  if (t.classList.contains('ws-search')) { filterWildShape(t.closest('.ws-box')); return; }
   if (t.dataset.note) ch[t.dataset.note] = t.value;
   else if (t.dataset.money) {
     ch.money[t.dataset.money] = Math.max(0, parseInt(t.value, 10) || 0);
