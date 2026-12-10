@@ -5,6 +5,7 @@ import { newId, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
 import { library, subracesFor, getItem } from '../library.js';
 import { subclassPickerHtml, subclassDetailHtml, subclassFields } from '../subclassPicker.js';
+import { wizardCantrips, HIGH_ELF_KEY } from '../granted.js';
 import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, PACKS, findGear, findPacks, genericSlots, splitGear } from '../gear.js';
 
 const STEPS = ['Identité', 'Race', 'Historique', 'Classe', 'Caractéristiques', 'Résumé'];
@@ -232,6 +233,15 @@ function extrasHtml(r, sub) {
       <select name="rchoice" data-key="${esc(c.name)}"><option value="">— choisir —</option>
         ${c.options.map((o) => `<option value="${esc(o.name)}" ${picked === o ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
       ${picked?.desc ? `<p class="chosen">${esc(picked.desc)}</p>` : ''}`;
+  }
+  if (st.subraceId === 'high-elf') {
+    const v = st.raceChoices[HIGH_ELF_KEY] || '';
+    const sp = wizardCantrips().find((x) => x.id === v);
+    html += `<label class="field">Tour de magie de haut-elfe (magicien, Intelligence)
+      <select name="rchoice" data-key="${HIGH_ELF_KEY}"><option value="">— choisir —</option>
+        ${wizardCantrips().map((x) => `<option value="${x.id}" ${x.id === v ? 'selected' : ''}>${esc(nm(x))}</option>`).join('')}</select></label>
+      ${sp ? `<p class="chosen">${esc((sp.desc || [])[0] || '')}</p>` : ''}
+      <p class="hint">Il sera ajouté tout seul à ta liste de sorts.</p>`;
   }
   return html;
 }
@@ -582,6 +592,7 @@ function validate() {
       } else if (r.bonusChoice && st.racialChoice.length !== r.bonusChoice.choose) return `Choisis ${r.bonusChoice.choose} caractéristiques.`;
       const missingChoice = [...(r.choices || []), ...(subObj()?.choices || [])].find((c) => !st.raceChoices[c.name]);
       if (missingChoice) return `Fais un choix pour « ${missingChoice.name} ».`;
+      if (st.subraceId === 'high-elf' && !st.raceChoices[HIGH_ELF_KEY]) return 'Choisis ton tour de magie de haut-elfe.';
       return null;
     }
     case 2:

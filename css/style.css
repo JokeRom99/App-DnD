@@ -486,3 +486,7 @@ dialog.filters-open footer { display: none; }
 
 /* Arme ou armure non maîtrisée : nom en rouge */
 .noprof { color: var(--danger); }
+
+/* Sorts accordés (race, domaine, serment, cercle) */
+.origin.granted { color: #a9cf8f; }
+.star.fixed { display: inline-grid; place-items: center; cursor: default; }

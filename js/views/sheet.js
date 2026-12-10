@@ -2,6 +2,7 @@
 import { DB, nm, ABILITIES, abbr, abilityName, spellLink, spellById, spellList } from '../data.js';
 import { mountFilters } from '../filters.js';
 import * as A from '../actions.js';
+import { syncGranted, spellNumbers, wizardCantrips, HIGH_ELF_KEY } from '../granted.js';
 import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, wornArmor, armorBase, armorProficient } from '../gear.js';
 import { library } from '../library.js';
 import { CATEGORIES, RARITY_LABELS, MAX_ATTUNED, rarityRank, canAttune, itemLabel, itemActive, effectText, itemBonuses } from '../items.js';
@@ -16,10 +17,22 @@ const TABS = [
 ];
 const LEVEL_NAMES = ['Tours de magie', 'Niveau 1', 'Niveau 2', 'Niveau 3', 'Niveau 4', 'Niveau 5', 'Niveau 6', 'Niveau 7', 'Niveau 8', 'Niveau 9'];
 
+/** Ajoute ou retire les sorts accordés ; note les ajouts dans le suivi. Renvoie vrai si la fiche a changé. */
+function applyGranted(ch) {
+  const { added, changed } = syncGranted(ch);
+  if (added.length) {
+    R.log(ch, `Sort${added.length > 1 ? 's' : ''} accordé${added.length > 1 ? 's' : ''} ajouté${added.length > 1 ? 's' : ''} : ${added.join(', ')}.`, 'level');
+    setTimeout(() => toast(`Sorts ajoutés : ${added.join(', ')}`), 300);
+  }
+  return changed;
+}
+
 export function renderSheet(app, id, tab = 'combat') {
   const ch = getCharacter(id);
   if (!ch) { app.innerHTML = '<div class="page"><p>Personnage introuvable.</p><a class="button" href="#/">Retour</a></div>'; return; }
   migrate(ch);
+  // sorts accordés par la race ou la sous-classe (création, montée de niveau, changement de sous-classe…)
+  if (applyGranted(ch)) saveCharacter(ch);
   const tabs = TABS;
   if (!tabs.some(([t]) => t === tab)) tab = 'combat';
   const c = R.cls(ch);
@@ -44,7 +57,7 @@ export function renderSheet(app, id, tab = 'combat') {
     main.innerHTML = views[tab](ch);
     window.scrollTo(0, y);
   };
-  const update = (fn) => { fn(ch); saveCharacter(ch); draw(); };
+  const update = (fn) => { fn(ch); applyGranted(ch); saveCharacter(ch); draw(); };
 
   draw();
   main.addEventListener('click', (e) => onClick(e, ch, update, draw));
@@ -335,19 +348,21 @@ function tabSpells(ch) {
       <p class="hint">Ta classe ne lance pas de sorts, mais tu peux consulter la liste complète, par exemple pour connaître les sorts de tes alliés ou de tes ennemis.</p>
       ${known.length ? `<h4>Mes sorts</h4><ul class="spells">${known.map((s) => spellItem(ch, s, false)).join('')}</ul>` : ''}
       <button class="block primary" data-act="view-spells">${icon('i-book')}Consulter les sorts</button>
-    </section>`;
+    </section>${highElfCard(ch)}`;
   }
   const slots = R.spellSlots(ch);
   const prepares = R.PREPARES.includes(ch.classId);
   const entry = R.levelEntry(ch);
   const known = ch.spells.known.map((id) => spellById(id, ch)).filter(Boolean);
-  const cantrips = known.filter((s) => s.level === 0).length;
-  const leveled = known.filter((s) => s.level > 0).length;
-  const prepared = ch.spells.prepared.filter((id) => spellById(id, ch)?.level > 0).length;
+  const gr = ch.spells.granted || {};
+  // les sorts accordés (race, domaine, serment, cercle) ne comptent pas dans les limites
+  const cantrips = known.filter((s) => s.level === 0 && !gr[s.id]).length;
+  const leveled = known.filter((s) => s.level > 0 && !gr[s.id]).length;
+  const prepared = ch.spells.prepared.filter((id) => spellById(id, ch)?.level > 0 && !gr[id]).length;
   const groups = {};
   for (const s of known) (groups[s.level] ||= []).push(s);
 
-  return `
+  return `${highElfCard(ch)}
     <section class="emblems spell-emblems">
       <div class="tile">${plate(71)}${icon('i-quill', 'wm br')}<span class="label">Caractéristique</span><b>${abbr(R.spellAbility(ch))}</b></div>
       <div class="tile">${plate(83)}${icon('i-shield', 'wm br')}<span class="label">DD des sorts</span><b>${R.spellDC(ch)}</b></div>
@@ -376,13 +391,27 @@ function tabSpells(ch) {
 }
 
 function spellItem(ch, s, prepares) {
+  const g = ch.spells.granted?.[s.id];
   const isPrepared = ch.spells.prepared.includes(s.id);
   const tags = [s.conc ? '<span class="tag">C</span>' : '', s.ritual ? '<span class="tag">R</span>' : ''].join('');
+  // sort de race : pas besoin de le préparer ; sort de domaine, serment ou cercle : toujours préparé
+  const star = prepares && s.level > 0 && !(g && !g.always) ? (g?.always ? '<span class="star on fixed" title="toujours préparé">★</span>'
+    : `<button class="star ${isPrepared ? 'on' : ''}" data-act="prepare" data-id="${s.id}" aria-label="préparer">${isPrepared ? '★' : '☆'}</button>`) : '';
+  const sub = g ? ` <small class="origin granted">${esc(g.src)}${g.always && prepares && s.level > 0 ? ' · toujours préparé' : ''}${g.note ? ` · ${esc(g.note)}` : ''}</small>` : '';
   return `<li>
-    ${prepares && s.level > 0 ? `<button class="star ${isPrepared ? 'on' : ''}" data-act="prepare" data-id="${s.id}" aria-label="préparer">${isPrepared ? '★' : '☆'}</button>` : ''}
-    ${rule(`${esc(nm(s))} ${tags}`, s.desc, spellMeta(s) + `<div class="row two"><a class="button" href="${spellLink(s)}" target="_blank" rel="noopener">Plus d'infos (AideDD)</a>
-      <button class="danger" data-act="forget" data-id="${s.id}">Retirer</button></div>`)}
+    ${star}
+    ${rule(`${esc(nm(s))} ${tags}${sub}`, s.desc, spellMeta(s) + `<div class="row two"><a class="button" href="${spellLink(s)}" target="_blank" rel="noopener">Plus d'infos (AideDD)</a>
+      ${g ? '<p class="hint">Accordé automatiquement : ne compte pas dans tes limites de sorts.</p>' : `<button class="danger" data-act="forget" data-id="${s.id}">Retirer</button>`}</div>`)}
   </li>`;
+}
+
+/** Haut-elfe : choix du tour de magie de magicien s'il n'a pas encore été fait. */
+function highElfCard(ch) {
+  if (ch.subraceId !== 'high-elf' || ch.raceChoices?.[HIGH_ELF_KEY]) return '';
+  return `<section class="card"><h3>Tour de magie de haut-elfe</h3>
+    <p class="hint">Ta race te donne un tour de magie de magicien au choix (Intelligence).</p>
+    <label class="field"><select data-act-change="he-cantrip"><option value="">— choisir —</option>
+      ${wizardCantrips().map((sp) => `<option value="${sp.id}">${esc(nm(sp))}</option>`).join('')}</select></label></section>`;
 }
 
 function spellMeta(s, desc = '') {
@@ -511,9 +540,11 @@ function tabFeatures(ch) {
 
   // Sorts (bibliothèque comprise : noms et textes en français)
   for (const { s: sp, unprepared } of A.usableSpells(ch)) {
-    const stat = A.spellStat(sp, R.spellAttack(ch), R.spellDC(ch));
+    const g = ch.spells.granted?.[sp.id];
+    const num = g?.ability ? spellNumbers(ch, sp.id) : R.isCaster(ch) ? { attack: R.spellAttack(ch), dc: R.spellDC(ch) } : null;
+    const stat = num ? A.spellStat(sp, num.attack, num.dc) : '';
     const tags = `${sp.conc ? ' <span class="tag">C</span>' : ''}${sp.ritual ? ' <span class="tag">R</span>' : ''}`;
-    const html = rule(`${esc(nm(sp))}${tags} ${origin(`${sp.level ? `sort niv. ${sp.level}` : 'tour de magie'}${unprepared ? ' · non préparé' : ''}`)}${stat ? ` <span class="atk">${stat}</span>` : ''}`,
+    const html = rule(`${esc(nm(sp))}${tags} ${origin(`${sp.level ? `sort niv. ${sp.level}` : 'tour de magie'}${g ? ` · ${esc(g.src)}` : ''}${g?.note ? ` · ${esc(g.note)}` : ''}${unprepared ? ' · non préparé' : ''}`)}${stat ? ` <span class="atk">${stat}</span>` : ''}`,
       sp.desc, (unprepared ? '<p class="hint">Ce sort n\'est pas préparé : prépare-le (☆) dans l\'onglet Sorts pour pouvoir le lancer.</p>' : '') + spellMeta(sp));
     push(A.spellKind(sp), 'Sorts', unprepared ? html.replace('<details class="rule">', '<details class="rule unprep">') : html);
   }
@@ -1069,6 +1100,13 @@ async function onClick(e, ch, update) {
 
 function onChange(e, ch, update) {
   const t = e.target;
+  if (t.dataset.actChange === 'he-cantrip' && t.value) {
+    update(() => {
+      ch.raceChoices = { ...(ch.raceChoices || {}), [HIGH_ELF_KEY]: t.value };
+      R.log(ch, `Tour de magie de haut-elfe : ${nm(spellById(t.value, ch))}.`);
+    });
+    return;
+  }
   if (t.name === 'rchoice' && t.value) {
     update(() => {
       ch.raceChoices = { ...(ch.raceChoices || {}), [t.dataset.key]: t.value };

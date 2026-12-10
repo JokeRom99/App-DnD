@@ -76,10 +76,12 @@ export function spellKind(s) {
 /** Sorts de la fiche (bibliothèque comprise). Pour les lanceurs qui préparent, `unprepared` signale
  *  les sorts ajoutés mais non préparés : ils restent listés, à la suite des sorts préparés. */
 export function usableSpells(ch) {
-  if (!R.isCaster(ch)) return [];
-  const prepares = R.PREPARES.includes(ch.classId);
-  return ch.spells.known.map((id) => spellById(id, ch)).filter(Boolean)
-    .map((s) => ({ s, unprepared: prepares && s.level > 0 && !ch.spells.prepared.includes(s.id) }))
+  const granted = ch.spells.granted || {};
+  // sans classe de lanceur : seulement les sorts accordés (race…)
+  const ids = R.isCaster(ch) ? ch.spells.known : ch.spells.known.filter((id) => granted[id]);
+  const prepares = R.isCaster(ch) && R.PREPARES.includes(ch.classId);
+  return ids.map((id) => spellById(id, ch)).filter(Boolean)
+    .map((s) => ({ s, unprepared: prepares && s.level > 0 && !granted[s.id] && !ch.spells.prepared.includes(s.id) }))
     .sort((a, b) => a.unprepared - b.unprepared || a.s.level - b.s.level || nm(a.s).localeCompare(nm(b.s), 'fr'));
 }
 
