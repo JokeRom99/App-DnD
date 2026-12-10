@@ -490,3 +490,8 @@ dialog.filters-open footer { display: none; }
 /* Sorts accordés (race, domaine, serment, cercle) */
 .origin.granted { color: #a9cf8f; }
 .star.fixed { display: inline-grid; place-items: center; cursor: default; }
+
+/* Suivi (ouvert depuis le menu ⋮) */
+.log-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .2rem 0 .4rem; }
+.log-head h2 { margin: 0; font-size: 1.25rem; }
+.log-head .button { min-height: 38px; padding: .3rem .8rem; font-size: .9rem; }

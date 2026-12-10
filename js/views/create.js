@@ -337,7 +337,7 @@ function stepClass() {
               : findPacks(o.text).length ? `<div class="eq-sub"><div class="eq-list">${findPacks(o.text).map(packDetail).join('')}</div></div>` : ''}`;
           }).join('')}
         </div>` : `<div class="equip-choice"><p class="hint">${esc(desc)}</p>${gearChooser(desc, `${c.id}-${i}`)}</div>`)).join('')}
-        <p class="hint">Touche « + » pour voir le détail d'une arme, d'une armure ou le contenu d'un sac. Armes et armures seront rangées dans Notes → Équipement.</p>
+        <p class="hint">Touche « + » pour voir le détail d'une arme, d'une armure ou le contenu d'un sac. Armes et armures seront rangées dans Sac → Équipement.</p>
       </fieldset>
       <h4>Capacités de niveau 1</h4>
       ${lv1.features.map((f) => details(DB.features[f].en, DB.features[f].desc)).join('')}
@@ -417,7 +417,7 @@ function stepSummary() {
     </div>
     <label class="field">Équipement de départ (modifiable)
       <textarea name="inventory" rows="8">${esc(st.inventory ?? defaultInventory())}</textarea></label>
-    <p class="hint">Les armes et armures reconnues seront rangées dans Notes → Équipement (armure et bouclier portés, CA calculée).</p>`;
+    <p class="hint">Les armes et armures reconnues seront rangées dans Sac → Équipement (armure et bouclier portés, CA calculée).</p>`;
 }
 
 // --- Aides ---------------------------------------------------------------------------
@@ -555,7 +555,7 @@ function draft() {
     otherProfs: st.otherProfs,
   });
   ch.raceChoices = { ...st.raceChoices };
-  // armes et armures reconnues → Notes → Équipement (armure et bouclier portés d'office)
+  // armes et armures reconnues → Sac → Équipement (armure et bouclier portés d'office)
   const { gear, rest } = splitGear(ch.inventory);
   let body = false;
   let shield = false;

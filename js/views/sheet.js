@@ -13,7 +13,7 @@ import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.j
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
-  ['combat', 'Combat'], ['capacites', 'Capacités'], ['sorts', 'Sorts'], ['carac', 'Caracs'], ['notes', 'Notes'], ['suivi', 'Suivi'],
+  ['combat', 'Combat'], ['capacites', 'Capacités'], ['sorts', 'Sorts'], ['carac', 'Caracs'], ['sac', 'Sac'], ['notes', 'Notes'],
 ];
 const LEVEL_NAMES = ['Tours de magie', 'Niveau 1', 'Niveau 2', 'Niveau 3', 'Niveau 4', 'Niveau 5', 'Niveau 6', 'Niveau 7', 'Niveau 8', 'Niveau 9'];
 
@@ -34,7 +34,8 @@ export function renderSheet(app, id, tab = 'combat') {
   // sorts accordés par la race ou la sous-classe (création, montée de niveau, changement de sous-classe…)
   if (applyGranted(ch)) saveCharacter(ch);
   const tabs = TABS;
-  if (!tabs.some(([t]) => t === tab)) tab = 'combat';
+  // le Suivi s'ouvre depuis le menu ⋮ : il n'a pas d'onglet
+  if (tab !== 'suivi' && !tabs.some(([t]) => t === tab)) tab = 'combat';
   const c = R.cls(ch);
 
   app.innerHTML = `
@@ -50,7 +51,7 @@ export function renderSheet(app, id, tab = 'combat') {
     <main class="page sheet" id="tab"></main>`;
 
   const main = app.querySelector('#tab');
-  const views = { combat: tabCombat, carac: tabAbilities, sorts: tabSpells, capacites: tabFeatures, notes: tabNotes, suivi: tabLog };
+  const views = { combat: tabCombat, carac: tabAbilities, sorts: tabSpells, capacites: tabFeatures, sac: tabBag, notes: tabNotes, suivi: tabLog };
 
   const draw = () => {
     const y = window.scrollY;
@@ -84,7 +85,9 @@ function swipeTabs(main, ch, tabs, tab) {
     const quick = Date.now() - start.at < 600;
     start = null;
     if (!quick || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
-    const i = tabs.findIndex(([x]) => x === tab) + (dx < 0 ? 1 : -1);
+    const cur = tabs.findIndex(([x]) => x === tab);
+    if (cur < 0) return;
+    const i = cur + (dx < 0 ? 1 : -1);
     if (i < 0 || i >= tabs.length) return;
     location.hash = `#/perso/${ch.id}/${tabs[i][0]}`;
   }, { passive: true });
@@ -732,23 +735,39 @@ async function addGear(ch, update, kind) {
 
 // --- Onglet Notes -------------------------------------------------------------------------
 
-function tabNotes(ch) {
-  const field = (key, label, rows = 4) => `<label class="field">${label}
-    <textarea data-note="${key}" rows="${rows}">${esc(ch[key] || '')}</textarea></label>`;
+// --- Onglet Sac : pièces et équipement -----------------------------------------------------
+
+function tabBag(ch) {
   return `
     <section class="card">
-      <h3>Argent</h3>
+      <h3>Pièces</h3>
       <div class="money">${[['pp', 'pp'], ['gp', 'po'], ['sp', 'pa'], ['cp', 'pc']].map(([k, l]) => `<label>${l}
         <input type="number" inputmode="numeric" data-money="${k}" value="${ch.money[k] || 0}"></label>`).join('')}</div>
     </section>
-    ${gearSection(ch)}
-    ${field('languages', 'Langues', 2)}
-    ${field('otherProfs', 'Autres maîtrises (armes, armures, outils)', 3)}
-    ${field('personality', 'Personnalité, idéaux, liens, défauts', 4)}
-    ${field('notes', 'Notes de campagne', 8)}
-    <section class="card muted">
-      <p><b>Alignement :</b> ${esc(ch.alignment || '—')} · <b>Joueur :</b> ${esc(ch.player || '—')}</p>
-      <p><b>Maîtrises de classe :</b> ${esc(R.cls(ch).proficiencies.join(', '))}</p>
+    ${gearSection(ch)}`;
+}
+
+// --- Onglet Notes : maîtrises, histoire et notes ------------------------------------------
+
+function tabNotes(ch) {
+  const field = (key, label, rows = 4, hint = '') => `<label class="field">${label}
+    <textarea data-note="${key}" rows="${rows}" ${hint ? `placeholder="${esc(hint)}"` : ''}>${esc(ch[key] || '')}</textarea></label>`;
+  return `
+    <section class="card">
+      <h3>Maîtrises</h3>
+      <p><b>De classe :</b> ${esc(R.cls(ch).proficiencies.join(', '))}</p>
+      ${field('otherProfs', 'Autres maîtrises (armes, armures, outils)', 3)}
+      ${field('languages', 'Langues', 2)}
+    </section>
+    <section class="card">
+      <h3>Personnage</h3>
+      <p class="hint"><b>Alignement :</b> ${esc(ch.alignment || '—')} · <b>Joueur :</b> ${esc(ch.player || '—')}</p>
+      ${field('personality', 'Personnalité, idéaux, liens, défauts', 4)}
+      ${field('backstory', 'Histoire', 8, 'D\'où vient ton personnage, sa famille, ce qui l\'a poussé à l\'aventure…')}
+    </section>
+    <section class="card">
+      <h3>Notes</h3>
+      ${field('notes', 'Notes de campagne', 8)}
     </section>`;
 }
 
@@ -874,7 +893,8 @@ function tabLog(ch) {
   const fmt = (iso) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
   const levels = Object.keys(byLevel).map(Number).sort((a, b) => b - a);
   return `
-    <p class="hint">Le suivi garde la trace des choix faits à chaque niveau et des modifications de la fiche.</p>
+    <div class="log-head"><h2>📜 Suivi</h2><a class="button" href="#/perso/${ch.id}/combat">‹ Retour à la fiche</a></div>
+    <p class="hint">Le suivi garde la trace des choix faits à chaque niveau et des modifications de la fiche. Il s'ouvre depuis le menu ⋮.</p>
     <label class="chip"><input type="checkbox" data-act="toggle-rests" ${showRests ? 'checked' : ''}> Afficher aussi les repos</label>
     ${levels.map((lv) => `<section class="card log">
       <h3>Niveau ${lv}</h3>
@@ -954,7 +974,7 @@ async function onClick(e, ch, update) {
     case 'ac': {
       const r = await modal({
         title: 'Classe d\'armure',
-        body: `<p>Saisis ta CA à la main, ou laisse vide pour la CA calculée (${R.defaultAC(ch)} : ${acSource(ch)}). Ajoute ton armure et ton bouclier dans Notes → Équipement pour qu'ils comptent tout seuls.</p>
+        body: `<p>Saisis ta CA à la main, ou laisse vide pour la CA calculée (${R.defaultAC(ch)} : ${acSource(ch)}). Ajoute ton armure et ton bouclier dans Sac → Équipement pour qu'ils comptent tout seuls.</p>
           ${itemBonuses(ch).ac ? `<p class="hint">Sans les objets magiques : leur bonus (${signed(itemBonuses(ch).ac)}) s'ajoute tout seul.</p>` : ''}
           <input type="number" inputmode="numeric" name="ac" class="big-input" value="${ch.ac ?? ''}">`,
         buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => ({ v: d.querySelector('[name=ac]').value }) }],
@@ -1145,6 +1165,7 @@ async function openMenu(ch) {
     body: '<p class="hint">Que veux-tu faire ?</p>',
     buttons: [
       { label: ch.level < 20 ? `⬆ Monter au niveau ${ch.level + 1}` : 'Niveau maximum atteint', value: 'levelup' },
+      { label: '📜 Suivi', value: 'log' },
       { label: '🕘 Historique des versions', value: 'history' },
       { label: '💾 Sauvegarder une version', value: 'snapshot' },
       { label: '📤 Exporter ce personnage', value: 'export' },
@@ -1153,6 +1174,7 @@ async function openMenu(ch) {
     ],
   });
   if (choice === 'levelup' && ch.level < 20) location.hash = `#/perso/${ch.id}/niveau`;
+  if (choice === 'log') location.hash = `#/perso/${ch.id}/suivi`;
   if (choice === 'history') location.hash = `#/perso/${ch.id}/historique`;
   if (choice === 'snapshot') {
     const label = await modal({
