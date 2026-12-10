@@ -437,3 +437,10 @@ dialog.filters-open footer { display: none; }
 /* Barre « Filtres » fixée en haut de la fenêtre quand on fait défiler (pour refermer facilement) */
 .modal-body .fbar { position: sticky; top: 0; z-index: 2; margin: 0 -.7rem .5rem; padding: .45rem .7rem;
   background: #261511; box-shadow: 0 6px 8px -6px rgb(0 0 0 / .6); }
+
+/* Fenêtre « Dés de vie » : dés à toucher pour en utiliser plusieurs */
+.hd-pick { display: flex; flex-wrap: wrap; gap: .35rem; justify-content: center; margin: .8rem 0 .2rem; }
+.hd-die { width: 44px; height: 44px; min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: none; opacity: .4; }
+.hd-die svg.die { width: 36px; height: 36px; }
+.hd-die.on { opacity: 1; border-color: var(--ember); background: #3a160b; box-shadow: 0 0 8px rgb(240 196 90 / .35); }
+.hd-count { text-align: center; margin: .2rem 0 0; }

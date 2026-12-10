@@ -49,6 +49,30 @@ export function renderSheet(app, id, tab = 'combat') {
   main.addEventListener('change', (e) => onChange(e, ch, update));
   main.addEventListener('input', (e) => onInput(e, ch));
   app.querySelector('#menu').addEventListener('click', () => openMenu(ch));
+  swipeTabs(main, ch, tabs, tab);
+}
+
+/** Glisser le doigt vers la gauche ou la droite sur la fiche : onglet suivant ou précédent. */
+function swipeTabs(main, ch, tabs, tab) {
+  let start = null;
+  main.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    // pas de changement d'onglet depuis un champ de saisie ou une zone qui défile de côté
+    const skip = e.touches.length > 1 || e.target.closest('input, textarea, select, [contenteditable], .scroll, pre, table');
+    start = skip ? null : { x: t.clientX, y: t.clientY, at: Date.now() };
+  }, { passive: true });
+  main.addEventListener('touchend', (e) => {
+    if (!start) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    const quick = Date.now() - start.at < 600;
+    start = null;
+    if (!quick || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    const i = tabs.findIndex(([x]) => x === tab) + (dx < 0 ? 1 : -1);
+    if (i < 0 || i >= tabs.length) return;
+    location.hash = `#/perso/${ch.id}/${tabs[i][0]}`;
+  }, { passive: true });
 }
 
 /** Complète les anciennes fiches si de nouveaux champs apparaissent. */
@@ -500,6 +524,48 @@ async function changeSubclass(ch, update) {
   window.dispatchEvent(new HashChangeEvent('hashchange')); // met aussi à jour l'en-tête
 }
 
+// --- Dés de vie : on touche les dés à utiliser, la case propose la moyenne -----------------
+
+async function hitDiceDialog(ch) {
+  const c = R.cls(ch);
+  const con = R.abilityMod(ch, 'con');
+  const left = ch.level - (ch.hitDiceUsed || 0);
+  const perDie = R.averageHitDie(c.hitDie) + con;
+  let n = 1;
+  const text = () => `Lance ${n}d${c.hitDie} et ajoute ${n > 1 ? `${n} fois ` : ''}ton modificateur de Constitution (${signed(con)}). PV récupérés :`;
+  return modal({
+    title: 'Dés de vie',
+    body: `<p class="hd-text">${text()}</p>
+      <input type="number" inputmode="numeric" name="n" value="${Math.max(0, perDie)}" class="big-input">
+      <div class="hd-pick" role="group" aria-label="Dés de vie à utiliser">
+        ${Array.from({ length: left }, (_, i) => `<button type="button" class="hd-die ${i < n ? 'on' : ''}" data-i="${i}"
+          aria-pressed="${i < n}" aria-label="Dé ${i + 1}">${hitDie(c.hitDie, i, false)}</button>`).join('')}
+      </div>
+      <p class="hint hd-count"></p>`,
+    buttons: [{ label: 'Annuler', value: null }, {
+      label: 'Valider', primary: true,
+      value: (d) => ({ dice: n, hp: Math.max(0, parseInt(d.querySelector('[name=n]').value, 10) || 0) }),
+    }],
+    onOpen: (d) => {
+      const input = d.querySelector('[name=n]');
+      const sync = () => {
+        d.querySelectorAll('.hd-die').forEach((b, i) => { b.classList.toggle('on', i < n); b.setAttribute('aria-pressed', i < n); });
+        d.querySelector('.hd-text').textContent = text();
+        d.querySelector('.hd-count').textContent = `${n} dé${n > 1 ? 's' : ''} sur ${left} · moyenne ${perDie} PV par dé`;
+        input.value = Math.max(0, n * perDie);
+      };
+      d.querySelector('.hd-pick').addEventListener('click', (e) => {
+        const b = e.target.closest('.hd-die');
+        if (!b) return;
+        const i = Number(b.dataset.i);
+        n = (i + 1 === n && n > 1) ? n - 1 : i + 1; // toucher le dernier dé choisi le retire
+        sync();
+      });
+      sync();
+    },
+  });
+}
+
 // --- Repos court --------------------------------------------------------------------------
 
 async function shortRestDialog(ch, update) {
@@ -655,11 +721,14 @@ async function onClick(e, ch, update) {
       break;
     }
     case 'hitdie': {
-      const c = R.cls(ch);
-      const con = R.abilityMod(ch, 'con');
-      const n = await askNumber('Dé de vie', `Lance 1d${c.hitDie} et ajoute ton modificateur de Constitution (${signed(con)}). PV récupérés :`,
-        R.averageHitDie(c.hitDie) + con);
-      if (n !== null) update(() => { ch.hitDiceUsed = (ch.hitDiceUsed || 0) + 1; R.heal(ch, Math.max(0, n)); });
+      const r = await hitDiceDialog(ch);
+      if (r) {
+        update(() => {
+          ch.hitDiceUsed = (ch.hitDiceUsed || 0) + r.dice;
+          R.heal(ch, r.hp);
+          R.log(ch, `${r.dice} dé${r.dice > 1 ? 's' : ''} de vie : +${r.hp} PV.`, 'rest');
+        });
+      }
       break;
     }
     case 'concentration': {
