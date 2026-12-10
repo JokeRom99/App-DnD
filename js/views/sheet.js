@@ -1,6 +1,7 @@
 // Fiche de personnage : combat, caractéristiques, sorts, capacités et notes.
 import { DB, nm, ABILITIES, abbr, abilityName, spellLink, spellById, spellList } from '../data.js';
 import { mountFilters } from '../filters.js';
+import * as A from '../actions.js';
 import { library } from '../library.js';
 import { CATEGORIES, RARITY_LABELS, MAX_ATTUNED, rarityRank, canAttune, itemLabel, itemActive, effectText, itemBonuses } from '../items.js';
 import * as R from '../rules.js';
@@ -478,29 +479,99 @@ async function addSpells(ch, update) {
 
 function tabFeatures(ch) {
   const c = R.cls(ch);
-  const feats = R.currentFeatures(ch);
   const bg = R.background(ch);
+  const groups = { action: [], bonus: [], reaction: [], passive: [] };
+  const push = (kind, sub, html) => groups[kind].push({ sub, html });
+  const origin = (t) => `<small class="origin">${t}</small>`;
+
+  // Attaques : armes magiques équipées, armes repérées dans l'équipement, mains nues
+  const magic = A.magicWeapons(ch);
+  for (const m of magic) {
+    if (m.w) {
+      const a = A.weaponAttack(ch, m.w, m.bonus);
+      push('action', 'Attaques', rule(`${esc(m.name)} ${origin('objet magique')} <span class="atk">${signed(a.hit)} · ${esc(a.dmg)}</span>`,
+        [`${m.w.ranged ? 'Arme à distance' : 'Arme de corps à corps'}${m.w.props ? ` · ${m.w.props}` : ''}.`, ...(m.it.desc || [])]));
+    } else {
+      push('action', 'Attaques', rule(`${esc(m.name)} ${origin('objet magique')}${m.bonus ? ` <span class="atk">+${m.bonus} att. et dégâts</span>` : ''}`,
+        [...(m.it.desc || []), m.bonus ? '*Précise l\'arme (ex. : « Épée longue ») sur la fiche pour que l\'appli calcule l\'attaque.*' : ''].filter(Boolean)));
+    }
+  }
+  const magicIds = new Set(magic.filter((m) => m.w).map((m) => m.w.id));
+  for (const w of A.weaponsOf(ch)) {
+    if (magicIds.has(w.id)) continue;
+    const a = A.weaponAttack(ch, w);
+    push('action', 'Attaques', rule(`${esc(w.fr)} <span class="atk">${signed(a.hit)} · ${esc(a.dmg)}</span>`,
+      [`${w.ranged ? 'Arme à distance' : 'Arme de corps à corps'}${w.props ? ` · ${w.props}` : ''}.`,
+        a.prof ? '' : '*Tu ne maîtrises pas cette arme : ton bonus de maîtrise n\'est pas ajouté.*'].filter(Boolean)));
+  }
+  const unarmed = R.abilityMod(ch, 'str') + R.profBonus(ch);
+  push('action', 'Attaques', rule(`Attaque à mains nues <span class="atk">${signed(unarmed)} · ${Math.max(1, 1 + R.abilityMod(ch, 'str'))} contondant</span>`,
+    ['Un coup de poing, de pied ou de tête.']));
+
+  // Sorts (bibliothèque comprise : noms et textes en français)
+  for (const { s: sp, unprepared } of A.usableSpells(ch)) {
+    const stat = A.spellStat(sp, R.spellAttack(ch), R.spellDC(ch));
+    const tags = `${sp.conc ? ' <span class="tag">C</span>' : ''}${sp.ritual ? ' <span class="tag">R</span>' : ''}`;
+    const html = rule(`${esc(nm(sp))}${tags} ${origin(`${sp.level ? `sort niv. ${sp.level}` : 'tour de magie'}${unprepared ? ' · non préparé' : ''}`)}${stat ? ` <span class="atk">${stat}</span>` : ''}`,
+      sp.desc, (unprepared ? '<p class="hint">Ce sort n\'est pas préparé : prépare-le (☆) dans l\'onglet Sorts pour pouvoir le lancer.</p>' : '') + spellMeta(sp));
+    push(A.spellKind(sp), 'Sorts', unprepared ? html.replace('<details class="rule">', '<details class="rule unprep">') : html);
+  }
+
+  // Objets magiques équipés (hors armes) : selon la façon de les utiliser
+  for (const it of ch.items || []) {
+    if (!it.equipped || it.category === 'weapon') continue;
+    const fx = effectText(it);
+    const off = it.attunement && !it.attuned;
+    const charges = it.effects?.charges;
+    const left = charges ? charges - (it.used || 0) : 0;
+    const kind = A.itemKind(it);
+    push(kind, 'Objets magiques', rule(`${esc(itemLabel(it))} ${origin(off ? 'non lié : sans effet' : 'objet magique')}${charges ? ` <span class="atk">${left}/${charges} ch.</span>` : fx && kind === 'passive' ? ` <span class="atk">${esc(fx)}</span>` : ''}`,
+      it.desc, charges ? `<div class="res"><span>Charges${it.effects.recharge ? ` <small>recharge ${esc(it.effects.recharge)}</small>` : ''}</span>${pips('item', it.uid, charges, it.used || 0)}</div>` : ''));
+  }
+
+  // Capacités de classe
+  for (const f of R.currentFeatures(ch)) {
+    const opts = [ch.featureChoices?.[f.id]].flat().filter((o) => o && DB.features[o]);
+    const extra = opts.map((o) => `<div class="chosen"><b>Choix : ${esc(DB.features[o].en)}</b>${paragraphs(DB.features[o].desc)}</div>`).join('');
+    const kind = A.kindOf([...(f.desc || []), ...opts.flatMap((o) => DB.features[o].desc)], f.id);
+    push(kind, 'Capacités', rule(`${esc(f.name)} ${origin(`${f.sub ? esc(nm(R.subclass(ch))) : esc(nm(c))} · niv. ${f.level}`)}`, f.desc, extra));
+  }
+  // Traits raciaux
+  for (const t of R.raceTraits(ch)) {
+    const extra = t.choice ? `<label class="field">Changer
+        <select name="rchoice" data-key="${esc(t.choice.name)}"><option value="">— choisir —</option>
+          ${t.choice.options.map((o) => `<option value="${esc(o.name)}" ${o.name === t.picked ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>` : '';
+    push(A.kindOf(t.desc, t.id), 'Capacités', rule(`${esc(t.en)} ${origin('race')}`, t.desc, extra));
+  }
+  if (bg) push('passive', 'Capacités', rule(`${esc(bg.feature.name)} ${origin(`historique · ${esc(nm(bg))}`)}`, bg.feature.desc));
+
+  push('reaction', 'Pour tous', rule('Attaque d\'opportunité', ['Quand une créature hostile que tu vois sort de ton allonge, tu peux utiliser ta réaction pour lui porter une attaque au corps à corps.']));
+
+  const SECTIONS = [
+    ['action', 'Actions', 'i-sword', 'Une par tour'],
+    ['bonus', 'Actions bonus', 'i-flame', 'Une par tour, si une capacité ou un sort le permet'],
+    ['reaction', 'Réactions', 'i-shield', 'Une par round, en réponse à un événement'],
+    ['passive', 'Passif et hors combat', 'i-eye', 'Toujours actif, ou utilisé hors du rythme des actions'],
+  ];
+  const ORDER = ['Attaques', 'Sorts', 'Objets magiques', 'Capacités', 'Pour tous'];
+  const section = ([kind, title, ic, hint]) => {
+    const items = groups[kind];
+    const subs = ORDER.filter((sub) => items.some((i) => i.sub === sub));
+    const basics = kind === 'action' ? rule('Actions de base <small class="origin">pour tous</small>',
+      A.BASIC_ACTIONS.map(([n, d]) => `**${n}.** ${d}`)) : '';
+    return `<section class="card act-card act-${kind}">
+      <h3>${icon(ic)} ${title}</h3><p class="hint">${hint}</p>
+      ${subs.map((sub) => `<h4 class="act-sub">${sub}</h4>${items.filter((i) => i.sub === sub).map((i) => i.html).join('')}`).join('')
+        || '<p class="empty">Rien pour l\'instant.</p>'}
+      ${basics}
+    </section>`;
+  };
   return `
     ${resourceSection(ch, false) || `<section class="card"><h3>Ressources</h3>
       <button data-act="add-counter" class="block">＋ Ajouter un compteur personnalisé</button></section>`}
-    <section class="card">
-      <h3>Capacités de classe</h3>
-      ${feats.map((f) => {
-        const opts = [ch.featureChoices?.[f.id]].flat().filter((o) => o && DB.features[o]);
-        const extra = opts.map((o) => `<div class="chosen"><b>Choix : ${esc(DB.features[o].en)}</b>${paragraphs(DB.features[o].desc)}</div>`).join('');
-        return rule(`${esc(f.name)} <small>niv. ${f.level}${f.sub ? ` · ${esc(nm(R.subclass(ch)))}` : ''}</small>`, f.desc, extra);
-      }).join('')}
-      ${ch.level >= c.subclassLevel ? '<button class="block" data-act="change-subclass">Changer de sous-classe</button>' : ''}
-    </section>
-    <section class="card">
-      <h3>Traits raciaux</h3>
-      ${R.raceTraits(ch).map((t) => (t.choice ? rule(esc(t.en), t.desc, `<label class="field">Changer
-        <select name="rchoice" data-key="${esc(t.choice.name)}"><option value="">— choisir —</option>
-          ${t.choice.options.map((o) => `<option value="${esc(o.name)}" ${o.name === t.picked ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>`)
-        : rule(esc(t.en), t.desc))).join('') || '<p class="empty">Aucun trait particulier.</p>'}
-    </section>
-    ${bg ? `<section class="card"><h3>Historique : ${esc(nm(bg))}</h3>${rule(esc(bg.feature.name), bg.feature.desc)}</section>` : ''}
-    <p class="hint">Les descriptions détaillées sont en anglais pour l'instant (traduction à venir).</p>`;
+    ${SECTIONS.map(section).join('')}
+    ${ch.level >= c.subclassLevel ? '<button class="block" data-act="change-subclass">Changer de sous-classe</button>' : ''}
+    <p class="hint">Classement automatique d'après le texte des règles.</p>`;
 }
 
 // --- Onglet Notes -------------------------------------------------------------------------
