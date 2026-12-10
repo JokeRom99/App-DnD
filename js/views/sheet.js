@@ -131,7 +131,7 @@ function tabCombat(ch) {
           <div class="hp-quick"><button data-act="hp" data-d="-1" aria-label="moins 1">−1</button><button data-act="hp" data-d="1" aria-label="plus 1">+1</button></div></div>
       </div>
       <div class="row three hp-btns">
-        <button class="danger" data-act="damage">${icon('i-sword')}Dégâts</button>
+        <button class="danger" data-act="damage">${icon('i-blood')}Dégâts</button>
         <button class="good" data-act="heal">${icon('i-heal')}Soins</button>
         <button data-act="temp">${icon('i-shield')}PV temp.</button>
       </div>
