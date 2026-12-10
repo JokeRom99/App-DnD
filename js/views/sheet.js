@@ -10,7 +10,7 @@ import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
 import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.js';
-import { wildShapeLine, wildShapeBox, filterWildShape } from '../wildshape.js';
+import { wildShapeLine, wildShapeBox, wildShapeRule, filterWildShape } from '../wildshape.js';
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
 
 const TABS = [
@@ -232,11 +232,16 @@ function resourceInfo(ch, id) {
   const srdSub = ch.subclassId !== 'custom';
   const keys = R.cls(ch).levels.filter((lv) => lv.level <= ch.level)
     .flatMap((lv) => [...lv.features, ...(srdSub ? lv.subFeatures || [] : [])]).filter((k) => match(k) && DB.features[k]);
-  const feats = [...new Set(keys)].map((k) => ({ name: DB.features[k].en, desc: DB.features[k].desc }));
+  // Capacités à paliers (Forme sauvage FP 1/4 → 1/2 → 1, Inspiration d6 → d8…) : seul le dernier palier atteint
+  const family = (k) => k.replace(/-(d\d+|\d+-uses?|\d+-rest|cr-.*)$/, '');
+  const last = new Map();
+  for (const k of keys) last.set(family(k), k);
+  const feats = [...new Set(last.values())].map((k) => ({ name: DB.features[k].en, desc: DB.features[k].desc }));
   if (!srdSub && RES_LIB[id]) {
     for (const f of ch.customSubclass?.features || []) if (f.level <= ch.level && RES_LIB[id].test(f.name)) feats.push(f);
   }
-  return feats.map((f) => `<div class="res-feat"><b>${esc(f.name)}</b>${paragraphs(f.desc)}</div>`).join('');
+  if (id === 'wild-shape') feats.unshift({ name: 'Formes autorisées', html: `<p>${wildShapeRule(ch)}</p>` });
+  return feats.map((f) => `<div class="res-feat"><b>${esc(f.name)}</b>${f.html || paragraphs(f.desc)}</div>`).join('');
 }
 
 // --- Objets magiques ----------------------------------------------------------------------
@@ -602,7 +607,7 @@ function tabFeatures(ch) {
     if (f.id.startsWith('wild-shape') && f !== lastWild) continue;
     if (f === lastWild) {
       push('action', 'Capacités', `<details class="rule ws-rule-card"><summary>${esc(f.name)} ${origin(`${esc(nm(c))} · niv. ${f.level}`)}${wildShapeLine(ch)}</summary>
-        ${wildShapeBox(ch)}${paragraphs(f.desc)}</details>`);
+        ${wildShapeBox(ch)}<p class="hint">La règle de la Forme sauvage est dans Ressources (touche le « + »).</p></details>`);
       continue;
     }
     const opts = [ch.featureChoices?.[f.id]].flat().filter((o) => o && DB.features[o]);

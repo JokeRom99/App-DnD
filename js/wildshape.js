@@ -52,14 +52,19 @@ export function wildShapeLine(ch) {
   return `<span class="ws-line">🐾 ${w.beasts.length} formes possibles · ${limits}${w.elementals.length ? ' · + élémentaires' : ''}</span>`;
 }
 
-/** Encadré des formes possibles, à mettre sous le titre de la capacité. */
-export function wildShapeBox(ch) {
-  const w = R.wildShapeForms(ch);
-  const rule = w.moon
+/** Règle de la Forme sauvage au niveau du druide (affichée dans les détails de la ressource). */
+export function wildShapeRule(ch) {
+  const w = R.wildShapeLimits(ch);
+  return w.moon
     ? `<b>Niveau ${ch.level}, Cercle de la Lune :</b> bêtes de FP ${R.crText(w.cr)} maximum${w.noFly ? ', sans vitesse de vol' : ''}${w.noSwim ? ' ni de nage' : ''}.
       <span class="hint">(niv. 2 : FP 1 · niv. 6 : FP = niveau ÷ 3 · niv. 10 : élémentaires)</span>`
     : `<b>Niveau ${ch.level} :</b> bêtes de FP ${R.crText(w.cr)} maximum${w.noFly ? ', sans vitesse de vol' : ''}${w.noSwim ? ' ni de nage' : ''}.
       <span class="hint">(niv. 2 : FP 1/4, ni vol ni nage · niv. 4 : FP 1/2, pas de vol · niv. 8 : FP 1)</span>`;
+}
+
+/** Encadré des formes possibles : ce qui sert à choisir la forme (la règle est dans la ressource). */
+export function wildShapeBox(ch) {
+  const w = R.wildShapeForms(ch);
   const crs = [...new Set(w.beasts.map((b) => b.cr))].sort((a, b) => b - a);
   const groups = crs.map((cr, i) => {
     const list = w.beasts.filter((b) => b.cr === cr).sort((a, b) => nm(a).localeCompare(nm(b), 'fr'));
@@ -69,7 +74,6 @@ export function wildShapeBox(ch) {
     ${w.elementals.map((b) => beastCard(b, true)).join('')}</div>` : '';
   const moves = MOVES.filter(([k]) => w.beasts.some((b) => b.speed[k]));
   return `<div class="ws-box">
-    <div class="ws-rule">${rule}</div>
     <div class="chips ws-chips">
       ${crs.map((cr, i) => `<button class="chip ws-cr ${i ? '' : 'on'}" data-act="ws-cr" data-cr="${cr}" aria-pressed="${!i}">FP ${R.crText(cr)}</button>`).join('')}
       ${w.elementals.length ? '<button class="chip ws-cr" data-act="ws-cr" data-cr="elem" aria-pressed="false">Élémentaires</button>' : ''}
