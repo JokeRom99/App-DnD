@@ -18,7 +18,7 @@ export function renderSheet(app, id, tab = 'combat') {
   const ch = getCharacter(id);
   if (!ch) { app.innerHTML = '<div class="page"><p>Personnage introuvable.</p><a class="button" href="#/">Retour</a></div>'; return; }
   migrate(ch);
-  const tabs = TABS.filter(([t]) => t !== 'sorts' || R.isCaster(ch));
+  const tabs = TABS;
   if (!tabs.some(([t]) => t === tab)) tab = 'combat';
   const c = R.cls(ch);
 
@@ -325,6 +325,16 @@ function tabAbilities(ch) {
 // --- Onglet Sorts -------------------------------------------------------------------------
 
 function tabSpells(ch) {
+  if (!R.isCaster(ch)) {
+    const known = ch.spells.known.map((id) => spellById(id, ch)).filter(Boolean).sort((a, b) => a.level - b.level || nm(a).localeCompare(nm(b), 'fr'));
+    return `
+    <section class="card">
+      <h3>Sorts</h3>
+      <p class="hint">Ta classe ne lance pas de sorts, mais tu peux consulter la liste complète, par exemple pour connaître les sorts de tes alliés ou de tes ennemis.</p>
+      ${known.length ? `<h4>Mes sorts</h4><ul class="spells">${known.map((s) => spellItem(ch, s, false)).join('')}</ul>` : ''}
+      <button class="block primary" data-act="view-spells">${icon('i-book')}Consulter les sorts</button>
+    </section>`;
+  }
   const slots = R.spellSlots(ch);
   const prepares = R.PREPARES.includes(ch.classId);
   const entry = R.levelEntry(ch);
@@ -359,6 +369,7 @@ function tabSpells(ch) {
         <ul class="spells">${groups[lv].map((s) => spellItem(ch, s, prepares)).join('')}</ul>`).join('')
         || '<p class="empty">Aucun sort pour l\'instant.</p>'}
       <button class="block primary" data-act="add-spells">＋ Ajouter des sorts</button>
+      <button class="block" data-act="view-spells">${icon('i-book')}Consulter les sorts</button>
     </section>`;
 }
 
@@ -394,24 +405,28 @@ const castKind = (s) => {
 const hasComp = (s, c) => new RegExp(`(^|[^A-Z])${c}([^A-Z]|$)`).test(s.comp || '');
 const costly = (s) => /\d[\d\s.,]*\s*(po|gp)\b/i.test(s.material || '');
 
-async function addSpells(ch, update) {
-  const maxLv = Math.max(R.maxSpellLevel(ch), 0);
+// Consulter tous les sorts (même sans être lanceur de sorts) : mêmes filtres, rien n'est ajouté.
+function viewSpells(ch) {
+  return modal({
+    title: 'Consulter les sorts', body: '<div class="filtered"></div>',
+    buttons: [{ label: 'Fermer', primary: true, value: null }],
+    onOpen: (d) => spellFilters(d, ch, { view: true }),
+  });
+}
+
+function spellFilters(d, ch, { view = false } = {}) {
+  const maxLv = view ? 9 : Math.max(R.maxSpellLevel(ch), 0);
   const known = ch.spells.known;
   const items = spellList().filter((s) => s.level <= maxLv);
-  let ctl;
-  const chosen = await modal({
-    title: 'Ajouter des sorts', body: '<div class="filtered"></div>',
-    buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
-    onOpen: (d) => {
-      ctl = mountFilters(d.querySelector('.filtered'), {
-        selectAll: true,
-        key: 'spells', items, noun: ['sort', 'sorts'], placeholder: 'Rechercher un sort (FR ou EN)…',
+  return mountFilters(d.querySelector('.filtered'), {
+        selectAll: !view, readOnly: view,
+        key: view ? 'spellsView' : 'spells', items, noun: ['sort', 'sorts'], placeholder: 'Rechercher un sort (FR ou EN)…',
         text: (s) => `${s.fr || ''} ${s.en}`,
         row: (s) => `<span>${esc(nm(s))}${s.conc ? ' <span class="tag">C</span>' : ''}${s.ritual ? ' <span class="tag">R</span>' : ''}</span>
           <small>${s.level ? `niv. ${s.level}` : 'tour'} · ${esc(DB.schools[s.school] || '')}${s.lib ? ' · bibliothèque' : ''}</small>`,
         detail: (s) => `${spellMeta(s, paragraphs(s.desc))}<a class="more" href="${spellLink(s)}" target="_blank" rel="noopener">Plus d'infos (AideDD) ↗</a>`,
         sorts: { level: (a, b) => a.level - b.level || nm(a).localeCompare(nm(b), 'fr'), name: (a, b) => nm(a).localeCompare(nm(b), 'fr') },
-        defaults: { sort: ['level'], level: [], cls: [ch.classId], other: ['hide'] },
+        defaults: { sort: ['level'], level: [], cls: R.isCaster(ch) ? [ch.classId] : [], other: view ? [] : ['hide'] },
         groups: [
           { id: 'sort', label: 'Trier par', one: true, options: [{ v: 'level', label: 'Niveau puis nom' }, { v: 'name', label: 'Nom' }] },
           { id: 'level', label: 'Niveau', test: (s, v) => v.includes(String(s.level)),
@@ -434,7 +449,15 @@ async function addSpells(ch, update) {
           { id: 'other', label: 'Autres', test: (s) => !known.includes(s.id), options: [{ v: 'hide', label: 'Masquer les sorts déjà connus', short: 'non connus' }] },
         ],
       });
-    },
+}
+
+async function addSpells(ch, update) {
+  const known = ch.spells.known;
+  let ctl;
+  const chosen = await modal({
+    title: 'Ajouter des sorts', body: '<div class="filtered"></div>',
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: () => ctl.picked() }],
+    onOpen: (d) => { ctl = spellFilters(d, ch); },
   });
   // un sort déjà connu (filtre « masquer » éteint) n'est pas ajouté deux fois
   if (chosen) chosen.splice(0, chosen.length, ...chosen.filter((id) => !known.includes(id)));
@@ -761,6 +784,7 @@ async function onClick(e, ch, update) {
       R.log(ch, `${nm(DB.skillById[id])} : ${['maîtrise', 'expertise', 'aucune maîtrise'][rank]}.`);
     }); break;
     case 'add-spells': addSpells(ch, update); break;
+    case 'view-spells': viewSpells(ch); break;
     case 'add-items': addItems(ch, update); break;
     case 'item-equip': update(() => {
       const it = ch.items.find((x) => x.uid === b.dataset.id);

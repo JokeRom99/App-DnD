@@ -444,3 +444,7 @@ dialog.filters-open footer { display: none; }
 .hd-die svg.die { width: 36px; height: 36px; }
 .hd-die.on { opacity: 1; border-color: var(--ember); background: #3a160b; box-shadow: 0 0 8px rgb(240 196 90 / .35); }
 .hd-count { text-align: center; margin: .2rem 0 0; }
+
+/* Liste de sorts en simple consultation : le nom ouvre le détail */
+.spell-pick .pick-row > .xname { display: grid; grid-template-columns: 1fr; gap: 0; text-align: left; padding: .1rem 0; min-height: 0;
+  border: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-transform: none; letter-spacing: 0; }

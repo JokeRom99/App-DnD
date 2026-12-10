@@ -20,6 +20,7 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
  *   sorts        { [valeur du groupe « sort »]: (a, b) => nombre },
  *   noun         ['sort', 'sorts'], placeholder,
  *   selectAll    true : case « Tout cocher » pour la liste affichée,
+ *   readOnly     true : simple consultation, sans cases à cocher (toucher le nom ouvre le détail),
  * }
  * Renvoie { picked() } : identifiants cochés.
  */
@@ -99,7 +100,8 @@ export function mountFilters(host, cfg) {
       const open = opened.has(it.id);
       return `<div class="pick-row ${open ? 'open' : ''}">
         <button type="button" class="xbtn" data-x="${esc(it.id)}" aria-expanded="${open}" aria-label="${open ? 'Masquer' : 'Voir'} les détails">${open ? '−' : '+'}</button>
-        <label>${cfg.row(it)}<input type="checkbox" value="${esc(it.id)}" ${picked.has(it.id) ? 'checked' : ''}></label>
+        ${cfg.readOnly ? `<button type="button" class="xname" data-x="${esc(it.id)}">${cfg.row(it)}</button>`
+    : `<label>${cfg.row(it)}<input type="checkbox" value="${esc(it.id)}" ${picked.has(it.id) ? 'checked' : ''}></label>`}
         ${open ? `<div class="xdet">${cfg.detail(it)}</div>` : ''}</div>`;
     }).join('') || `<p class="empty">Aucun ${cfg.noun[0]} ne correspond.</p>`;
     syncAll();
