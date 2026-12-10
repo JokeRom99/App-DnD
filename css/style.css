@@ -481,3 +481,5 @@ dialog.filters-open footer { display: none; }
 .eq-det .meta { margin: .4rem 0 .1rem; }
 .eq-pick { display: grid; gap: .3rem; margin: .3rem 0; }
 .eq-pick select { width: 100%; }
+.eq-items { margin: .4rem 0 .15rem; padding-left: 2.2rem; columns: 2; column-gap: 1rem; font-size: .9rem; }
+.eq-items li { break-inside: avoid; }

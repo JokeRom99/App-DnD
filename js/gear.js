@@ -156,3 +156,20 @@ export function splitGear(text) {
   }
   return { gear, rest: lines.join('\n') };
 }
+
+// --- Sacs d'équipement du SRD 5.1 : [id, nom français, nom anglais, prix (po), contenu] ---
+export const PACKS = [
+  ['burglar', 'Sac de cambrioleur', "Burglar's Pack", 16, ['un sac à dos', 'un sac de 1 000 billes', '3 m de ficelle', 'une clochette', '5 bougies', 'un pied-de-biche', 'un marteau', '10 pitons', 'une lanterne à capote', "2 flasques d'huile", '5 jours de rations', 'une boîte à amadou', 'une outre', '15 m de corde de chanvre']],
+  ['diplomat', 'Sac de diplomate', "Diplomat's Pack", 39, ['un coffre', '2 étuis à cartes et parchemins', 'des vêtements fins', "une bouteille d'encre", 'une plume', 'une lampe', "2 flasques d'huile", '5 feuilles de papier', 'une fiole de parfum', 'de la cire à cacheter', 'du savon']],
+  ['dungeoneer', "Sac d'exploration souterraine", "Dungeoneer's Pack", 12, ['un sac à dos', 'un pied-de-biche', 'un marteau', '10 pitons', '10 torches', 'une boîte à amadou', '10 jours de rations', 'une outre', '15 m de corde de chanvre']],
+  ['entertainer', "Sac d'artiste", "Entertainer's Pack", 40, ['un sac à dos', 'un sac de couchage', '2 costumes', '5 bougies', '5 jours de rations', 'une outre', 'un kit de déguisement']],
+  ['explorer', "Sac d'explorateur", "Explorer's Pack", 10, ['un sac à dos', 'un sac de couchage', 'une gamelle', 'une boîte à amadou', '10 torches', '10 jours de rations', 'une outre', '15 m de corde de chanvre']],
+  ['priest', "Sac d'ecclésiastique", "Priest's Pack", 19, ['un sac à dos', 'une couverture', '10 bougies', 'une boîte à amadou', 'une boîte à aumônes', "2 bâtonnets d'encens", 'un encensoir', 'des habits de cérémonie', '2 jours de rations', 'une outre']],
+  ['scholar', "Sac d'érudit", "Scholar's Pack", 40, ['un sac à dos', 'un livre de connaissances', "une bouteille d'encre", 'une plume', '10 feuilles de parchemin', 'un petit sac de sable', 'un petit couteau']],
+].map(([id, fr, en, gp, items]) => ({ id, fr, en, gp, items }));
+
+/** Sacs d'équipement nommés dans un texte (français ou anglais). */
+export function findPacks(text) {
+  const t = fold(text);
+  return PACKS.filter((p) => [p.fr, p.en].some((n) => t.includes(fold(n))));
+}

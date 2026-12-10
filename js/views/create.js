@@ -5,7 +5,7 @@ import { newId, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
 import { library, subracesFor, getItem } from '../library.js';
 import { subclassPickerHtml, subclassDetailHtml, subclassFields } from '../subclassPicker.js';
-import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, findGear, genericSlots, splitGear } from '../gear.js';
+import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, PACKS, findGear, findPacks, genericSlots, splitGear } from '../gear.js';
 
 const STEPS = ['Identité', 'Race', 'Historique', 'Classe', 'Caractéristiques', 'Résumé'];
 const STANDARD = [15, 14, 13, 12, 10, 8];
@@ -323,10 +323,11 @@ function stepClass() {
           ${opts.map((o) => {
             const on = (st.equip[i] || 'a') === o.key;
             return `<label class="radio"><input type="radio" name="equip-${i}" data-equip="${i}" value="${o.key}"
-            ${on ? 'checked' : ''}> <b>(${o.key})</b> ${esc(o.text)}</label>${on ? gearChooser(o.text, `${c.id}-${i}-${o.key}`) : ''}`;
+            ${on ? 'checked' : ''}> <b>(${o.key})</b> ${esc(o.text)}</label>${on ? gearChooser(o.text, `${c.id}-${i}-${o.key}`)
+              : findPacks(o.text).length ? `<div class="eq-sub"><div class="eq-list">${findPacks(o.text).map(packDetail).join('')}</div></div>` : ''}`;
           }).join('')}
         </div>` : `<div class="equip-choice"><p class="hint">${esc(desc)}</p>${gearChooser(desc, `${c.id}-${i}`)}</div>`)).join('')}
-        <p class="hint">Touche « + » pour voir le détail d'une arme ou d'une armure. Elles seront rangées dans Notes → Équipement.</p>
+        <p class="hint">Touche « + » pour voir le détail d'une arme, d'une armure ou le contenu d'un sac. Armes et armures seront rangées dans Notes → Équipement.</p>
       </fieldset>
       <h4>Capacités de niveau 1</h4>
       ${lv1.features.map((f) => details(DB.features[f].en, DB.features[f].desc)).join('')}
@@ -469,10 +470,17 @@ function gearDetail(kind, ref, qty = 1) {
   return `<details class="eq-det"><summary><span class="eq-plus" aria-hidden="true"></span>${esc(gname(x))}${qty > 1 ? ` ×${qty}` : ''}
     <small>${kind === 'weapon' ? weaponLine(x) : armorLine(x)}</small></summary>${body}</details>`;
 }
-/** Détails des armes et armures nommées dans un texte. */
+/** Détail « + » d'un sac d'équipement : son contenu. */
+function packDetail(p) {
+  return `<details class="eq-det"><summary><span class="eq-plus" aria-hidden="true"></span>${esc(p.fr)}
+    <small>${p.items.length} objets · ${p.gp} po</small></summary>
+    <ul class="eq-items">${p.items.map((x) => `<li>${esc(x.charAt(0).toUpperCase() + x.slice(1))}</li>`).join('')}</ul></details>`;
+}
+/** Détails des armes, armures et sacs nommés dans un texte. */
 function gearDetails(text) {
   const found = findGear(text);
-  return found.length ? `<div class="eq-list">${found.map((f) => gearDetail(f.kind, f.ref, f.qty)).join('')}</div>` : '';
+  const packs = findPacks(text);
+  return found.length || packs.length ? `<div class="eq-list">${found.map((f) => gearDetail(f.kind, f.ref, f.qty)).join('')}${packs.map(packDetail).join('')}</div>` : '';
 }
 /** Détails des armes nommées + un menu par arme « au choix ». */
 function gearChooser(text, prefix) {
@@ -550,7 +558,11 @@ function draft() {
     }
     return e;
   });
-  ch.inventory = rest;
+  // le contenu des sacs est écrit à côté de leur nom, pour s'en souvenir en jeu
+  ch.inventory = rest.split('\n').map((line) => {
+    const [p] = findPacks(line);
+    return p && !line.includes(':') ? `${line} : ${p.items.join(', ')}` : line;
+  }).join('\n');
   return ch;
 }
 
