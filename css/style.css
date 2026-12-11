@@ -528,3 +528,5 @@ dialog.filters-open footer { display: none; }
 .ws-ab small { color: var(--muted); }
 .ws-list { margin: .3rem 0; padding-left: 1.1rem; }
 .ws-list li { margin: .15rem 0; }
+/* Bandeaux larges (dés de vie, jets contre la mort) : le bord déchiré est en %, la marge intérieure suit la largeur */
+.tile.dv, .tile.ds { padding-left: calc(5% + 10px); padding-right: calc(5% + 10px); }

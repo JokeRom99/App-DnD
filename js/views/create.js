@@ -1,5 +1,5 @@
 // Assistant de création de personnage (niveau 1), étape par étape.
-import { DB, nm, ABILITIES, abbr, abilityName } from '../data.js';
+import { DB, nm, ABILITIES, abbr, abilityName, spellById } from '../data.js';
 import { buildCharacter, mod, customRaceObject, log, splitTraits } from '../rules.js';
 import { newId, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
@@ -628,7 +628,11 @@ function logCreation(ch) {
       + ` ; bonus raciaux : ${ABILITIES.filter((a) => racialFor(a)).map((a) => `${abbr(a)} ${signed(racialFor(a))}`).join(', ') || 'aucun'}.`,
     `Compétences : ${ch.skillProfs.map((s) => nm(DB.skillById[s])).join(', ')}.`,
   ];
-  for (const [k, v] of Object.entries(ch.raceChoices || {})) lines.push(`${k} : ${v}.`);
+  for (const [k, v] of Object.entries(ch.raceChoices || {})) {
+    // le tour de magie du haut-elfe est rangé sous une clé technique : on écrit son nom
+    if (k === HIGH_ELF_KEY) lines.push(`Tour de magie de haut-elfe : ${nm(spellById(v)) || v}.`);
+    else lines.push(`${k} : ${v}.`);
+  }
   for (const [f, o] of Object.entries(ch.featureChoices)) lines.push(`${DB.features[f]?.en} : ${DB.features[o]?.en || o}.`);
   if (c.subclassLevel <= 1) lines.push(`${c.subclass.flavor} : ${ch.customSubclass?.name || nm(c.subclass)}.`);
   lines.push(`Équipement choisi : ${chosenEquipment().join(' ; ') || '—'}.`);
