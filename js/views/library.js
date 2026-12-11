@@ -329,7 +329,9 @@ function renderEditor(app, kind, id) {
         <label class="field">Vitesse (pieds) <input type="number" inputmode="numeric" name="speed" value="${item.speed || 30}"></label>
         <label class="field">Taille <select name="size"><option value="Medium">Moyenne</option>
           <option value="Small" ${item.size === 'Small' ? 'selected' : ''}>Petite</option></select></label></div>
-        <label class="field">Langues <input name="languages" value="${esc(item.languages || '')}"></label>` : ''}
+        <label class="field">Langues <input name="languages" value="${esc(item.languages || '')}"></label>
+        <label class="field">Texte d'ambiance (facultatif, affiché par le bouton « i » à la création)
+          <textarea name="ambiance" rows="6" placeholder="Une petite scène, puis ce qui caractérise ce peuple. Sépare les paragraphes par une ligne vide.">${esc(Array.isArray(item.ambiance) ? item.ambiance.join('\n\n') : item.ambiance || '')}</textarea></label>` : ''}
       ${kind === 'subraces' ? `<label class="field">Vitesse si elle change (pieds, facultatif)
         <input type="number" inputmode="numeric" name="speed" value="${item.speed || ''}"></label>` : ''}
       <label class="field">Description et traits <textarea name="desc" rows="10">${esc(toLines(item.desc))}</textarea></label>
@@ -432,6 +434,8 @@ function renderEditor(app, kind, id) {
         out.speed = parseInt(main.querySelector('[name=speed]').value, 10) || 30;
         out.size = main.querySelector('[name=size]').value;
         out.languages = main.querySelector('[name=languages]').value.trim();
+        const amb = main.querySelector('[name=ambiance]').value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+        if (amb.length) out.ambiance = amb; else delete out.ambiance;
       }
       delete out.features;
     }

@@ -2,7 +2,7 @@
 import { DB, nm, ABILITIES, abbr, abilityName, spellById } from '../data.js';
 import { buildCharacter, mod, customRaceObject, log, splitTraits } from '../rules.js';
 import { newId, saveCharacter, snapshot } from '../store.js';
-import { esc, paragraphs, signed, toast } from '../ui.js';
+import { esc, paragraphs, signed, toast, modal } from '../ui.js';
 import { library, subracesFor, getItem } from '../library.js';
 import { subclassPickerHtml, subclassDetailHtml, subclassFields } from '../subclassPicker.js';
 import { wizardCantrips, HIGH_ELF_KEY } from '../granted.js';
@@ -110,10 +110,28 @@ function stepIdentity() {
         : 'Tu pourras ensuite le faire monter de niveau depuis sa fiche.'}</p>`;
 }
 
+/** Paragraphes d'un texte d'ambiance (liste, ou texte libre de la bibliothèque séparé par des lignes vides). */
+function ambianceParas(a) {
+  if (!a) return [];
+  return (Array.isArray(a) ? a : String(a).split(/\n\s*\n/)).map((p) => String(p).trim()).filter(Boolean);
+}
+/** Bouton de choix, avec un « i » qui ouvre le texte d'ambiance quand il y en a un. */
+function withInfo(button, kind, id, ambiance) {
+  if (!ambianceParas(ambiance).length) return button;
+  return `<div class="pick-cell">${button}<button type="button" class="pick-info" data-info="${kind}" data-id="${esc(id)}" aria-label="Présentation">i</button></div>`;
+}
+function showAmbiance(kind, id) {
+  const x = kind === 'class' ? DB.classById[id] : kind === 'race' ? DB.raceById[id] : getItem('races', id);
+  if (!x) return;
+  const title = kind === 'librace' ? x.name : nm(x);
+  const sub = kind === 'class' ? `<p class="amb-hd"><span class="hd">d${x.hitDie}</span> dé de vie</p>` : '';
+  modal({ title, body: `${sub}<div class="ambiance">${ambianceParas(x.ambiance).map((p) => `<p>${esc(p)}</p>`).join('')}</div>` });
+}
+
 function stepRace() {
   const grid = `<p>Choisis la race de ton personnage :</p>
-    <div class="pick-grid">${DB.races.map((x) => `<button class="pick ${x.id === st.raceId ? 'on' : ''}" data-race="${x.id}">${esc(nm(x))}</button>`).join('')}
-      ${library().races.map((x) => `<button class="pick ${st.raceId === 'custom' && st.customRace.libId === x.id ? 'on' : ''}" data-librace="${x.id}">${esc(x.name)}<small>bibliothèque</small></button>`).join('')}
+    <div class="pick-grid">${DB.races.map((x) => withInfo(`<button class="pick ${x.id === st.raceId ? 'on' : ''}" data-race="${x.id}">${esc(nm(x))}</button>`, 'race', x.id, x.ambiance)).join('')}
+      ${library().races.map((x) => withInfo(`<button class="pick ${st.raceId === 'custom' && st.customRace.libId === x.id ? 'on' : ''}" data-librace="${x.id}">${esc(x.name)}<small>bibliothèque</small></button>`, 'librace', x.id, x.ambiance)).join('')}
       <button class="pick ${st.raceId === 'custom' && !st.customRace.libId ? 'on' : ''}" data-race="custom">Personnalisée…</button></div>`;
   if (st.raceId === 'custom' && st.customRace.libId) {
     // Race de la bibliothèque : présentée comme une race du SRD (pas de formulaire à remplir)
@@ -346,7 +364,7 @@ function stepClass() {
     </div>`;
   }
   return `<p>Choisis la classe de ton personnage :</p>
-    <div class="pick-grid">${DB.classes.map((x) => `<button class="pick ${x.id === st.classId ? 'on' : ''}" data-class="${x.id}">${esc(nm(x))}<small>d${x.hitDie}</small></button>`).join('')}</div>
+    <div class="pick-grid">${DB.classes.map((x) => withInfo(`<button class="pick ${x.id === st.classId ? 'on' : ''}" data-class="${x.id}">${esc(nm(x))}<small><span class="hd">d${x.hitDie}</span></small></button>`, 'class', x.id, x.ambiance)).join('')}</div>
     ${detail}`;
 }
 
@@ -708,6 +726,8 @@ function bind(app) {
   });
 
   step.addEventListener('click', (e) => {
+    const info = e.target.closest('[data-info]');
+    if (info) { showAmbiance(info.dataset.info, info.dataset.id); return; }
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.librace) {

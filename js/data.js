@@ -36,7 +36,7 @@ function prepareFrench(fr) {
   for (const [id, t] of Object.entries(fr.traits || {})) bilingual(DB.traits[id], { en: t.fr, desc: t.desc });
   for (const [id, desc] of Object.entries(fr.conditions || {})) bilingual(DB.conditionById[id], { desc });
   for (const [id, r] of Object.entries(fr.races || {})) {
-    bilingual(DB.raceById[id], { info: r.info, languages: r.languages });
+    bilingual(DB.raceById[id], { info: r.info, languages: r.languages, ambiance: r.ambiance });
     for (const [sid, desc] of Object.entries(r.subraces || {})) bilingual(DB.raceById[id]?.subraces.find((x) => x.id === sid), { desc });
   }
   for (const [id, b] of Object.entries(fr.backgrounds || {})) bilingual(DB.backgroundById[id], b);
