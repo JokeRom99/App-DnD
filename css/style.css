@@ -551,3 +551,34 @@ dialog.filters-open footer { display: none; }
 .ws-list li { margin: .15rem 0; }
 /* Bandeaux larges (dés de vie, jets contre la mort) : le bord déchiré est en %, la marge intérieure suit la largeur */
 .tile.dv, .tile.ds { padding-left: calc(5% + 10px); padding-right: calc(5% + 10px); }
+
+/* Sauvegarde : rappel, carte, barre après une montée de niveau, restauration */
+.bk-alert, .ios-alert { display: flex; gap: .6rem; align-items: center; border-radius: 8px; padding: .7rem .8rem; margin: 0 0 1rem; line-height: 1.35; }
+.bk-alert { background: linear-gradient(#4a1d0e, #2e120a); border: 1px solid var(--ember); color: #f6e3c0; }
+.bk-alert b { color: #ffb27a; }
+.bk-alert .t, .ios-alert .t { flex: 1; }
+.bk-alert button { flex: none; min-height: 40px; padding: .3rem .8rem; }
+.bk-alert .ico, .ios-alert .ico, .bk-bar .ico { font-size: 1.4rem; flex: none; }
+.ios-alert { background: #f6ead0; border: 1px solid #a8783a; color: #3a2412; align-items: flex-start; }
+.ios-alert a { color: #8c3a1a; font-weight: 700; }
+.bk-card { color: #f0dcc0; }
+.bk-card p { color: #e9d3b0; }
+.bk-card .button, .bk-card button { margin-top: .45rem; }
+.bk-status { display: flex; align-items: center; gap: .5rem; margin: .1rem 0 .7rem; }
+.bk-status .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ember); flex: none; }
+.bk-status.ok .dot { background: #7fc46a; }
+.bk-list { list-style: none; padding: 0; margin: .4rem 0 .6rem; }
+.bk-list li { border-bottom: 1px solid var(--line); }
+.bk-list label { display: flex; gap: .6rem; align-items: center; padding: .5rem 0; }
+.bk-list input { width: 22px; height: 22px; flex: none; }
+.bk-list small { display: block; color: #c9a77a; }
+.bk-tag { font-size: .75rem; border: 1px solid #8c5a22; border-radius: 4px; padding: 0 .35rem; color: #f0c45a; margin-left: auto; white-space: nowrap; flex: none; }
+.bk-tag.new { border-color: #7fc46a; color: #9fd48a; }
+.bk-tag.old, .bk-tag.same { border-color: #6a5a4a; color: #b8a690; }
+.bk-bar { position: fixed; left: 8px; right: 8px; bottom: 12px; z-index: 150; display: flex; gap: .6rem; align-items: center; max-width: 720px; margin: 0 auto;
+  background: #1c0d07; border: 1px solid #f0c45a; border-radius: 10px; padding: .6rem .8rem; color: #f6e3c0; box-shadow: 0 6px 20px #0008; line-height: 1.3; }
+.bk-bar .t { flex: 1; }
+.bk-bar button { min-height: 40px; flex: none; }
+.bk-bar .x { background: none; border: 0; color: #c9a77a; font-size: 1.2rem; padding: 0 .3rem; }
+.ios-steps { padding-left: 1.3rem; }
+.ios-steps li { margin-bottom: .5rem; line-height: 1.4; }

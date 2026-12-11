@@ -4,6 +4,7 @@ import * as R from '../rules.js';
 import { getCharacter, saveCharacter, snapshot } from '../store.js';
 import { esc, paragraphs, signed, toast } from '../ui.js';
 import { subclassPickerHtml, subclassFields } from '../subclassPicker.js';
+import { nudgeBackup } from '../backup.js';
 
 /** Capacités où l'on choisit plusieurs options d'un coup. */
 const MULTI = { 'eldritch-invocations': 2, 'metamagic-1': 2 };
@@ -172,6 +173,7 @@ export function renderLevelUp(app, id) {
       renderLevelUp(app, id);
       return;
     }
+    nudgeBackup(ch, target ? 'create' : 'level');
     toast(target ? `Personnage prêt au niveau ${N} !` : `Niveau ${N} atteint !`);
     location.hash = `#/perso/${id}`;
   });

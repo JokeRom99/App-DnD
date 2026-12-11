@@ -6,6 +6,7 @@ import { esc, paragraphs, signed, toast, modal } from '../ui.js';
 import { library, subracesFor, getItem } from '../library.js';
 import { subclassPickerHtml, subclassDetailHtml, subclassFields } from '../subclassPicker.js';
 import { wizardCantrips, HIGH_ELF_KEY } from '../granted.js';
+import { nudgeBackup } from '../backup.js';
 import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, PACKS, findGear, findPacks, genericSlots, splitGear } from '../gear.js';
 
 const STEPS = ['Identité', 'Race', 'Historique', 'Classe', 'Caractéristiques', 'Résumé'];
@@ -829,6 +830,7 @@ function bind(app) {
       log(ch, `Création au niveau ${target} : montées de niveau successives depuis le niveau 1.`, 'level');
     }
     saveCharacter(ch);
+    if (target <= 1) nudgeBackup(ch, 'create');
     st = null;
     toast(target > 1 ? `Personnage créé : passons au niveau 2 (objectif ${target})` : 'Personnage créé !');
     location.hash = target > 1 ? `#/perso/${ch.id}/niveau` : `#/perso/${ch.id}`;

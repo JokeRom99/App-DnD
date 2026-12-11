@@ -7,8 +7,9 @@ import { WEAPONS, ARMORS, DMG_TYPES, WEAPON_CATS, ARMOR_TYPES, wornArmor, armorB
 import { library } from '../library.js';
 import { CATEGORIES, RARITY_LABELS, MAX_ATTUNED, rarityRank, canAttune, itemLabel, itemActive, effectText, itemBonuses } from '../items.js';
 import * as R from '../rules.js';
-import { getCharacter, saveCharacter, deleteCharacter, snapshot, exportPayload, newId } from '../store.js';
-import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber, download } from '../ui.js';
+import { getCharacter, saveCharacter, deleteCharacter, snapshot, newId, settings } from '../store.js';
+import { backupDialog, clearNudge } from '../backup.js';
+import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber } from '../ui.js';
 import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.js';
 import { wildShapeLine, wildShapeBox, wildShapeRule, filterWildShape } from '../wildshape.js';
 import { subclassPickerHtml, subclassFields, currentValue, subclassDetailHtml } from '../subclassPicker.js';
@@ -49,7 +50,12 @@ export function renderSheet(app, id, tab = 'combat') {
       <button class="icon-btn" id="menu" aria-label="Menu">⋮</button>
     </header>
     <nav class="tabs">${tabs.map(([t, l]) => `<a href="#/perso/${ch.id}/${t}" class="${t === tab ? 'on' : ''}">${l}</a>`).join('')}</nav>
-    <main class="page sheet" id="tab"></main>`;
+    <main class="page sheet" id="tab"></main>
+    ${settings().backupNudge?.id === ch.id ? `<div class="bk-bar" role="status"><span class="ico">🎉</span>
+      <span class="t"><b>${settings().backupNudge.why === 'create' ? 'Personnage créé !' : `Niveau ${ch.level} !`}</b> Envoie-toi une copie de ${esc(ch.name)}.</span>
+      <button class="primary" id="bk-bar-send">📤 Sauvegarder</button><button class="x" id="bk-bar-close" aria-label="Plus tard">✕</button></div>` : ''}`;
+  app.querySelector('#bk-bar-send')?.addEventListener('click', () => backupDialog());
+  app.querySelector('#bk-bar-close')?.addEventListener('click', () => { clearNudge(); app.querySelector('.bk-bar')?.remove(); });
 
   const main = app.querySelector('#tab');
   const views = { combat: tabCombat, carac: tabAbilities, sorts: tabSpells, capacites: tabFeatures, sac: tabBag, notes: tabNotes, suivi: tabLog };
@@ -1283,7 +1289,7 @@ async function openMenu(ch) {
       { label: '📜 Suivi', value: 'log' },
       { label: '🕘 Historique des versions', value: 'history' },
       { label: '💾 Sauvegarder une version', value: 'snapshot' },
-      { label: '📤 Exporter ce personnage', value: 'export' },
+      { label: '📤 Sauvegarder ailleurs', value: 'export' },
       { label: '🗑 Supprimer', value: 'delete', danger: true },
       { label: 'Fermer', value: null },
     ],
@@ -1299,10 +1305,7 @@ async function openMenu(ch) {
     });
     if (label) { snapshot(ch, label); R.log(ch, `Version sauvegardée : « ${label} ».`, 'note'); saveCharacter(ch); toast('Version sauvegardée'); }
   }
-  if (choice === 'export') {
-    const safe = ch.name.normalize('NFD').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').toLowerCase();
-    download(`${safe || 'personnage'}-niv${ch.level}.json`, exportPayload([ch]));
-  }
+  if (choice === 'export') backupDialog([ch.id]);
   if (choice === 'delete' && await confirmBox('Supprimer', `Supprimer définitivement ${ch.name} et tout son historique ? Pense à l'exporter avant.`, 'Supprimer', true)) {
     deleteCharacter(ch.id);
     toast('Personnage supprimé');
