@@ -37,11 +37,19 @@ export function subclassPickerHtml(classId, selected, name = 'subclass') {
 
 const asList = (a) => (Array.isArray(a) ? a : String(a || '').split(/\n\s*\n/)).map((p) => String(p).trim()).filter(Boolean);
 
-/** Résumé d'une capacité de la bibliothèque : sa première phrase, sans « À partir du niveau N, ». */
+/** Résumé d'une capacité de la bibliothèque : sa première phrase, sans « À partir du niveau N, ».
+ *  Un tableau de sorts (sorts de domaine, de serment…) devient la liste des sorts. */
 function gist(desc) {
-  const text = (Array.isArray(desc) ? desc.join(' ') : String(desc || '')).replace(/\s+/g, ' ').trim();
-  let first = (text.match(/^.+?[.!?](?=\s|$)/) || [text])[0];
-  first = first.replace(/^(?:à partir du|au|dès le) niveau \d+\s*,\s*/i, '').replace(/[.]$/, '');
+  const lines = (Array.isArray(desc) ? desc.join('\n') : String(desc || '')).split('\n').map((l) => String(l).trim()).filter(Boolean);
+  const rows = lines.filter((l) => /^\|/.test(l) && !/^\|[\s:|-]+\|$/.test(l)).map((l) => l.split('|').map((c) => c.trim()).filter(Boolean));
+  if (rows.length > 1 && lines[0].startsWith('|')) {
+    const spells = rows.slice(1).map((r) => r[r.length - 1]).join(', ');
+    return `Sorts ajoutés : ${spells.length > 140 ? `${spells.slice(0, 137).replace(/,?\s+\S*$/, '')}…` : spells}`;
+  }
+  const text = lines.filter((l) => !l.startsWith('|')).join(' ').replace(/\s+/g, ' ').trim();
+  let first = text.replace(/^capacité d[eu']\s?.*?de niveau \d+\s+/i, '');
+  first = (first.match(/^.+?[.!?](?=\s|$)/) || [first])[0];
+  first = first.replace(/^(?:également au|à partir du|au|dès le|toujours au) niveau \d+(?: également)?\s*,\s*/i, '').replace(/[.:]$/, '');
   if (first.length > 140) first = `${first.slice(0, 137).replace(/\s+\S*$/, '')}…`;
   return first.charAt(0).toUpperCase() + first.slice(1);
 }
