@@ -65,28 +65,50 @@ function fileName(chars) {
   return `personnages-${day}`;
 }
 
-/** Ouvre le menu de partage du téléphone avec le fichier ; à défaut, le télécharge. */
-async function sendFile(chars, mode) {
-  const text = exportPayload(chars);
-  const base = fileName(chars);
-  if (mode === 'share' && navigator.share && navigator.canShare) {
-    // certains téléphones (Android) n'acceptent de partager que des fichiers texte : on essaie .json, puis .txt
-    const files = [new File([text], `${base}.json`, { type: 'application/json' }), new File([text], `${base}.txt`, { type: 'text/plain' })];
-    const file = files.find((f) => { try { return navigator.canShare({ files: [f] }); } catch { return false; } });
-    if (file) {
-      try {
-        await navigator.share({ files: [file], title: 'Sauvegarde D&D' });
-        markBackedUp(chars.map((c) => c.id));
-        toast('Sauvegarde envoyée');
-      } catch (e) {
-        if (e?.name !== 'AbortError') { download(`${base}.json`, text); markBackedUp(chars.map((c) => c.id)); toast('Fichier enregistré dans Téléchargements'); }
-      }
-      return;
-    }
-  }
+const canShareFiles = () => !!(navigator.share && navigator.canShare);
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+
+function saveToDownloads(chars, text, base, why) {
   download(`${base}.json`, text);
   markBackedUp(chars.map((c) => c.id));
-  toast(mode === 'share' ? 'Partage impossible ici : fichier enregistré dans Téléchargements' : 'Fichier enregistré dans Téléchargements');
+  toast(why || 'Fichier enregistré dans Téléchargements');
+}
+
+/** Ouvre le menu de partage du téléphone avec le fichier. `attempt` : variante de fichier à essayer (.json ou .txt). */
+async function sendFile(chars, mode, attempt = 0) {
+  const text = exportPayload(chars);
+  const base = fileName(chars);
+  if (mode !== 'share' || !canShareFiles()) { saveToDownloads(chars, text, base); return; }
+  // Android n'accepte souvent de partager que des fichiers texte : on commence par .txt ; ailleurs par .json
+  const kinds = [{ ext: 'json', type: 'application/json' }, { ext: 'txt', type: 'text/plain' }];
+  if (isAndroid()) kinds.reverse();
+  const files = kinds.map((k) => new File([text], `${base}.${k.ext}`, { type: k.type }))
+    .filter((f) => { try { return navigator.canShare({ files: [f] }); } catch { return false; } });
+  const file = files[attempt];
+  if (!file) { refused(chars, text, base, 'ce navigateur ne permet pas d\'envoyer ce fichier', false); return; }
+  try {
+    await navigator.share({ files: [file], title: 'Sauvegarde D&D' });
+    markBackedUp(chars.map((c) => c.id));
+    toast('Sauvegarde envoyée');
+  } catch (e) {
+    if (e?.name === 'AbortError') return; // le joueur a fermé le menu de partage
+    refused(chars, text, base, e?.message || e?.name || 'erreur inconnue', attempt + 1 < files.length, attempt + 1);
+  }
+}
+
+/** Le téléphone a refusé l'envoi : on propose de réessayer avec l'autre format, ou d'enregistrer le fichier. */
+function refused(chars, text, base, reason, retry, next) {
+  modal({
+    title: 'Envoi impossible',
+    body: `<p>Le téléphone n'a pas ouvert le menu de partage (${esc(String(reason))}).</p>
+      ${retry ? '<p>Touche <b>Réessayer</b> : l\'appli essaie avec un autre format de fichier.</p>' : ''}
+      <p class="hint">Sinon, enregistre le fichier dans Téléchargements, puis envoie-le toi-même depuis l'application Fichiers (Drive, mail, WhatsApp…).</p>`,
+    buttons: [
+      ...(retry ? [{ label: '📤 Réessayer', primary: true, value: () => { sendFile(chars, 'share', next); return 1; } }] : []),
+      { label: '💾 Enregistrer dans Téléchargements', primary: !retry, value: () => { saveToDownloads(chars, text, base); return 1; } },
+      { label: 'Annuler', value: null },
+    ],
+  });
 }
 
 /** Fenêtre « Sauvegarder ailleurs ». `only` : identifiants cochés au départ (tous par défaut). */
@@ -100,15 +122,20 @@ export async function backupDialog(only) {
     sendFile(list, mode); // appelé pendant le geste de l'utilisateur, pour que le menu de partage puisse s'ouvrir
     return mode;
   };
+  const share = canShareFiles();
   await modal({
     title: 'Sauvegarder ailleurs',
-    body: `<p>Choisis les personnages, puis envoie le fichier où tu veux : <b>WhatsApp, mail, Google Drive, iCloud…</b> Garde-le précieusement.</p>
+    body: `<p>${share ? 'Choisis les personnages, puis envoie le fichier où tu veux : <b>WhatsApp, mail, Google Drive, iCloud…</b> Garde-le précieusement.'
+      : 'Choisis les personnages. Ce navigateur ne sait pas ouvrir le menu de partage : le fichier va dans <b>Téléchargements</b>. Range-le ensuite sur ton Drive, ou envoie-le-toi par mail.'}</p>
       <ul class="bk-list">${chars.map((c) => `<li><label><input type="checkbox" data-bk="${c.id}" ${!only || only.includes(c.id) ? 'checked' : ''}>
         <span><b>${esc(c.name)}</b><small>${esc(subtitle(c))}</small></span></label></li>`).join('')}</ul>
       <p class="hint">L'historique des versions de chaque personnage est inclus. Pour récupérer tes personnages, utilise « Restaurer depuis un fichier » sur l'accueil.</p>`,
-    buttons: [
+    buttons: share ? [
       { label: '📤 Envoyer le fichier', primary: true, value: go('share') },
-      { label: '💾 Enregistrer sur ce téléphone', value: go('download') },
+      { label: '💾 Enregistrer dans Téléchargements', value: go('download') },
+      { label: 'Annuler', value: null },
+    ] : [
+      { label: '💾 Enregistrer le fichier', primary: true, value: go('download') },
       { label: 'Annuler', value: null },
     ],
   });
