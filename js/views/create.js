@@ -117,15 +117,38 @@ function ambianceParas(a) {
 }
 /** Bouton de choix, avec un « i » qui ouvre le texte d'ambiance quand il y en a un. */
 function withInfo(button, kind, id, ambiance) {
-  if (!ambianceParas(ambiance).length) return button;
+  if (ambiance !== true && !ambianceParas(ambiance).length) return button;
   return `<div class="pick-cell">${button}<button type="button" class="pick-info" data-info="${kind}" data-id="${esc(id)}" aria-label="Présentation">i</button></div>`;
 }
+/** Ce qu'apporte un historique : [[libellé, texte]]. */
+function backgroundGains(kind, x) {
+  const skills = (ids) => ids.map((s) => nm(DB.skillById[s]) || s).join(', ');
+  if (kind === 'bg') {
+    return [['Compétences', skills(x.skills)], ['Langues', `${x.languages} au choix`], ['Équipement', x.equipment.join(', ')],
+      ['Aptitude', `${x.feature.name}${x.featureGist ? ` : ${x.featureGist}` : ''}`]];
+  }
+  const desc = Array.isArray(x.desc) ? x.desc.join('\n') : String(x.desc || '');
+  const field = (re) => desc.match(new RegExp(`\\*\\*${re}\\.?\\*\\*\\.?\\s*([^\\n]+)`, 'i'))?.[1].trim();
+  const from = x.skillChoice?.from;
+  return [
+    ['Compétences', from ? `${x.skillChoice.choose || 2} au choix parmi ${skills(from)}` : skills(x.skills || [])],
+    ['Outils', field('Outils maîtrisés')], ['Langues', field('Langues')], ['Équipement', field('Équipement')],
+    ['Aptitude', x.feature],
+  ].filter(([, v]) => v);
+}
 function showAmbiance(kind, id) {
-  const x = kind === 'class' ? DB.classById[id] : kind === 'race' ? DB.raceById[id] : getItem('races', id);
+  const x = kind === 'class' ? DB.classById[id] : kind === 'race' ? DB.raceById[id] : kind === 'bg' ? DB.backgroundById[id]
+    : getItem(kind === 'libbg' ? 'backgrounds' : 'races', id);
   if (!x) return;
-  const title = kind === 'librace' ? x.name : nm(x);
+  const title = kind.startsWith('lib') ? x.name : nm(x);
   const sub = kind === 'class' ? `<p class="amb-hd"><span class="hd">d${x.hitDie}</span> dé de vie</p>` : '';
-  modal({ title, body: `${sub}<div class="ambiance">${ambianceParas(x.ambiance).map((p) => `<p>${esc(p)}</p>`).join('')}</div>` });
+  const amb = ambianceParas(x.ambiance);
+  const gains = kind === 'bg' || kind === 'libbg' ? backgroundGains(kind, x) : [];
+  modal({
+    title,
+    body: `${sub}${amb.length ? `<div class="ambiance">${amb.map((p) => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+      ${gains.length ? `<h4 class="prog-title">Ce que l'historique apporte</h4><ul class="sub-prog bg-gains">${gains.map(([k, v]) => `<li><span class="lv">${esc(k)}</span><div><p>${esc(v).replace(/(\d) (po|pa|pc)\b/g, '$1&nbsp;$2')}</p></div></li>`).join('')}</ul>` : ''}`,
+  });
 }
 
 function stepRace() {
@@ -305,8 +328,8 @@ function stepBackground() {
   }
   return `<p>Choisis l'historique (le passé) de ton personnage :</p>
     <div class="pick-grid">
-      ${DB.backgrounds.map((x) => `<button class="pick ${x.id === st.backgroundId ? 'on' : ''}" data-bg="${x.id}">${esc(nm(x))}</button>`).join('')}
-      ${library().backgrounds.map((x) => `<button class="pick ${st.backgroundId === 'custom' && st.customBg.libId === x.id ? 'on' : ''}" data-libbg="${x.id}">${esc(x.name)}<small>bibliothèque</small></button>`).join('')}
+      ${DB.backgrounds.map((x) => withInfo(`<button class="pick ${x.id === st.backgroundId ? 'on' : ''}" data-bg="${x.id}">${esc(nm(x))}</button>`, 'bg', x.id, true)).join('')}
+      ${library().backgrounds.map((x) => withInfo(`<button class="pick ${st.backgroundId === 'custom' && st.customBg.libId === x.id ? 'on' : ''}" data-libbg="${x.id}">${esc(x.name)}<small>bibliothèque</small></button>`, 'libbg', x.id, true)).join('')}
       <button class="pick ${st.backgroundId === 'custom' && !st.customBg.libId ? 'on' : ''}" data-bg="custom">Personnalisé…</button>
     </div>${detail}`;
 }

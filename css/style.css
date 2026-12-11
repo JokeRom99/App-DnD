@@ -210,6 +210,8 @@ legend { padding: 0 .3rem; font-family: 'Cinzel', serif; font-weight: 700; font-
 .sub-prog li { display: grid; grid-template-columns: 4.2rem 1fr; gap: .5rem; padding: .45rem 0; border-top: 1px solid #5a3a18; }
 .sub-prog .lv { color: #f0c45a; font-family: Cinzel, serif; font-weight: 700; font-size: .9rem; padding-top: .1rem; }
 .sub-prog p { margin: 0 0 .25rem; line-height: 1.4; }
+.bg-gains li { grid-template-columns: 6.6rem 1fr; }
+.bg-gains .lv { font-size: .78rem; }
 .ambiance p { margin: 0 0 .8rem; line-height: 1.55; }
 .ambiance p:first-child { font-style: italic; }
 .ability-table { width: 100%; border-collapse: collapse; }

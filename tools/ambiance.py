@@ -1,5 +1,5 @@
-"""Ajoute les textes d'ambiance (rédaction originale pour l'appli, publique) des classes, des races et des sous-classes
-dans data/srd-2014-fr.json, à partir de tools/ambiance-classes.md, ambiance-races.md et ambiance-sous-classes.md."""
+"""Ajoute les textes d'ambiance (rédaction originale pour l'appli, publique) des classes, des races, des sous-classes et des historiques
+dans data/srd-2014-fr.json, à partir de tools/ambiance-classes.md, ambiance-races.md, ambiance-sous-classes.md et ambiance-historiques.md."""
 import json, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLASSES = {'Barbare': 'barbarian', 'Barde': 'bard', 'Clerc': 'cleric', 'Druide': 'druid', 'Guerrier': 'fighter', 'Moine': 'monk',
@@ -34,6 +34,11 @@ def main():
                     summary[fid.strip()] = gist.strip()
         data['classes'][cid]['subclassAmbiance'] = text
         data['classes'][cid]['subclassSummary'] = summary
+    for bid, paras in read('ambiance-historiques.md').items():
+        data['backgrounds'][bid]['ambiance'] = [x for x in paras if not x.startswith('- ')]
+        for block in paras:
+            if block.startswith('- aptitude : '):
+                data['backgrounds'][bid]['featureGist'] = block.split(' : ', 1)[1].strip()
     with open(p, 'w', encoding='utf-8') as out:
         json.dump(data, out, ensure_ascii=False, separators=(',', ':'))
 

@@ -315,6 +315,8 @@ function renderEditor(app, kind, id) {
       <label class="field">Nom de la capacité <input name="feature" value="${esc(item.feature || '')}"></label>
       <label class="field">Description, équipement, capacité, personnalité
         <textarea name="desc" rows="12">${esc(toLines(item.desc))}</textarea></label>
+      <label class="field">Texte d'ambiance (facultatif, court, affiché par le bouton « i »)
+        <textarea name="ambiance" rows="3" placeholder="Deux ou trois phrases sur la vie du personnage avant l'aventure.">${esc(Array.isArray(item.ambiance) ? item.ambiance.join('\n\n') : item.ambiance || '')}</textarea></label>
       <p class="hint">Coche exactement 2 compétences, ou davantage si le joueur doit choisir parmi une liste.</p>`;
   } else if (kind === 'subclasses') {
     fields = `<label class="field">Classe <select name="classId">${classOptions(item.classId)}</select></label>
@@ -418,6 +420,8 @@ function renderEditor(app, kind, id) {
       if (picked.length === 2) { out.skills = picked; delete out.skillChoice; } else { out.skills = []; out.skillChoice = { choose: 2, from: picked }; }
       out.feature = main.querySelector('[name=feature]').value.trim();
       out.desc = main.querySelector('[name=desc]').value.trim();
+      const amb = main.querySelector('[name=ambiance]').value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+      if (amb.length) out.ambiance = amb; else delete out.ambiance;
       delete out.features;
       delete out.bonuses;
     } else if (kind === 'subclasses') {
