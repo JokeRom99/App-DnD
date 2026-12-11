@@ -202,6 +202,14 @@ legend { padding: 0 .3rem; font-family: 'Cinzel', serif; font-weight: 700; font-
   border-radius: 50%; border: 1px solid #8c5a22; background: #1c0d07; color: #f0c45a; font: italic 700 1.05rem Georgia, serif; z-index: 1; }
 .pick-info:hover, .pick-info:focus-visible { border-color: var(--ember); color: #ffb27a; }
 .amb-hd { margin: 0 0 .6rem; color: #e9c98f; }
+.sub-opt { display: flex; align-items: center; gap: .5rem; }
+.sub-opt > .radio { flex: 1; }
+.sub-opt > .pick-info { position: static; transform: none; flex: none; }
+.prog-title { margin: .4rem 0 .5rem; color: #f0c45a; font-family: Cinzel, serif; }
+.sub-prog { list-style: none; margin: 0; padding: 0; }
+.sub-prog li { display: grid; grid-template-columns: 4.2rem 1fr; gap: .5rem; padding: .45rem 0; border-top: 1px solid #5a3a18; }
+.sub-prog .lv { color: #f0c45a; font-family: Cinzel, serif; font-weight: 700; font-size: .9rem; padding-top: .1rem; }
+.sub-prog p { margin: 0 0 .25rem; line-height: 1.4; }
 .ambiance p { margin: 0 0 .8rem; line-height: 1.55; }
 .ambiance p:first-child { font-style: italic; }
 .ability-table { width: 100%; border-collapse: collapse; }

@@ -319,6 +319,8 @@ function renderEditor(app, kind, id) {
   } else if (kind === 'subclasses') {
     fields = `<label class="field">Classe <select name="classId">${classOptions(item.classId)}</select></label>
       <label class="field">Présentation <textarea name="desc" rows="4">${esc(toLines(item.desc))}</textarea></label>
+      <label class="field">Texte d'ambiance (facultatif, court, affiché par le bouton « i »)
+        <textarea name="ambiance" rows="3" placeholder="Deux ou trois phrases qui donnent envie de jouer cette sous-classe.">${esc(Array.isArray(item.ambiance) ? item.ambiance.join('\n\n') : item.ambiance || '')}</textarea></label>
       <h3>Capacités</h3>
       <div id="features">${item.features.map(featureRow).join('')}</div>
       <button class="block" id="add-feature">＋ Ajouter une capacité</button>`;
@@ -422,6 +424,8 @@ function renderEditor(app, kind, id) {
       out.classId = main.querySelector('[name=classId]').value;
       out.desc = fromLines(main.querySelector('[name=desc]').value);
       out.features = collectFeatures().sort((a, b) => a.level - b.level);
+      const amb = main.querySelector('[name=ambiance]').value.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+      if (amb.length) out.ambiance = amb; else delete out.ambiance;
     } else {
       out.bonuses = readBonuses(main);
       out.desc = main.querySelector('[name=desc]').value.trim();

@@ -41,9 +41,9 @@ function prepareFrench(fr) {
   }
   for (const [id, b] of Object.entries(fr.backgrounds || {})) bilingual(DB.backgroundById[id], b);
   for (const [id, c] of Object.entries(fr.classes || {})) {
-    const { subclassDesc, subclassFlavor, ...rest } = c;
+    const { subclassDesc, subclassFlavor, subclassAmbiance, subclassSummary, ...rest } = c;
     bilingual(DB.classById[id], rest);
-    if (subclassDesc) bilingual(DB.classById[id]?.subclass, { desc: subclassDesc, flavor: subclassFlavor });
+    if (subclassDesc) bilingual(DB.classById[id]?.subclass, { desc: subclassDesc, flavor: subclassFlavor, ambiance: subclassAmbiance, summary: subclassSummary });
   }
 }
 /** Met les textes du SRD dans la langue choisie (à rappeler quand la langue change). */
