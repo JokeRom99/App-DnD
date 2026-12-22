@@ -1,0 +1,17 @@
+{
+  "name": "Compagnon du MJ",
+  "short_name": "Compagnon MJ",
+  "description": "Combats, groupe, bestiaire et règles pour le maître du jeu de D&D 5e (SRD 5.1), hors connexion.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1d0e0a",
+  "theme_color": "#1d0e0a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

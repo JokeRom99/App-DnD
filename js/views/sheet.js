@@ -8,6 +8,7 @@ import { library } from '../library.js';
 import { CATEGORIES, RARITY_LABELS, MAX_ATTUNED, rarityRank, canAttune, itemLabel, itemActive, effectText, itemBonuses } from '../items.js';
 import * as R from '../rules.js';
 import { getCharacter, saveCharacter, deleteCharacter, snapshot, newId, settings } from '../store.js';
+import { showToGM } from '../mjcard.js';
 import { backupDialog, clearNudge } from '../backup.js';
 import { esc, paragraphs, signed, toast, modal, confirmBox, askNumber } from '../ui.js';
 import { icon, heart, plate, crest, hitDie, deathMark, flameSep } from '../art.js';
@@ -1286,6 +1287,7 @@ async function openMenu(ch) {
     body: '<p class="hint">Que veux-tu faire ?</p>',
     buttons: [
       { label: ch.level < 20 ? `⬆ Monter au niveau ${ch.level + 1}` : 'Niveau maximum atteint', value: 'levelup' },
+      { label: '🎲 Montrer au MJ (QR code)', value: 'mj' },
       { label: '📜 Suivi', value: 'log' },
       { label: '🕘 Historique des versions', value: 'history' },
       { label: '💾 Sauvegarder une version', value: 'snapshot' },
@@ -1295,6 +1297,7 @@ async function openMenu(ch) {
     ],
   });
   if (choice === 'levelup' && ch.level < 20) location.hash = `#/perso/${ch.id}/niveau`;
+  if (choice === 'mj') showToGM(ch);
   if (choice === 'log') location.hash = `#/perso/${ch.id}/suivi`;
   if (choice === 'history') location.hash = `#/perso/${ch.id}/historique`;
   if (choice === 'snapshot') {

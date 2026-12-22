@@ -582,3 +582,5 @@ dialog.filters-open footer { display: none; }
 .bk-bar .x { background: none; border: 0; color: #c9a77a; font-size: 1.2rem; padding: 0 .3rem; }
 .ios-steps { padding-left: 1.3rem; }
 .ios-steps li { margin-bottom: .5rem; line-height: 1.4; }
+.qr-box { background: #fff; border-radius: 4px; padding: 4px; margin: .4rem auto .8rem; max-width: 380px; }
+.qr-box svg { display: block; width: 100%; height: auto; }

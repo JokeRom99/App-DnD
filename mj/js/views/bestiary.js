@@ -1,0 +1,37 @@
+// Onglet Bestiaire : tous les monstres du SRD, avec recherche et filtres.
+import { mountFilters } from '../../../js/filters.js';
+import { esc, modal, toast } from '../../../js/ui.js';
+import { db, saveEncounter, newId } from '../store.js';
+import * as F from '../fight.js';
+import { monster, monsterFilters, statBlock } from '../monsters.js';
+import { screen, gear } from '../nav.js';
+import { addMonster } from './encounter.js';
+
+export function renderBestiary(app) {
+  const main = screen(app, { tab: 'bestiaire', title: 'Bestiaire', actions: gear });
+  main.innerHTML = '<section class="card bestiary"></section>';
+  const host = main.firstElementChild;
+  mountFilters(host, monsterFilters({ readOnly: true, detail: (m) => `${statBlock(m)}<button type="button" class="block" data-use="${m.id}">＋ Ajouter à une rencontre</button>` }));
+  host.addEventListener('click', (e) => { const b = e.target.closest('[data-use]'); if (b) use(b.dataset.use); });
+}
+
+async function use(id) {
+  const m = monster(id);
+  const live = F.fight();
+  const r = await modal({
+    title: m.fr,
+    body: `<label class="field">Nombre <input type="number" inputmode="numeric" name="n" value="1" min="1" max="50"></label>
+      <label class="field">Où l'ajouter ? <select name="to">${live ? `<option value="fight">Combat en cours : ${esc(live.name)}</option>` : ''}
+        ${db().encounters.map((x) => `<option value="${x.id}">${esc(x.name || 'Sans nom')}</option>`).join('')}<option value="new">Nouvelle rencontre</option></select></label>`,
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: (d) => ({ n: Number(d.querySelector('[name=n]').value), to: d.querySelector('[name=to]').value }) }],
+  });
+  if (!r) return;
+  const n = Math.max(1, Math.min(50, Math.floor(r.n) || 1));
+  if (r.to === 'fight') F.change((f) => F.addCreatures(f, F.fromMonster(id, n, {}, f.list)));
+  else {
+    const enc = db().encounters.find((x) => x.id === r.to) || { id: newId(), name: '', monsters: [], notes: '' };
+    addMonster(enc, id, n);
+    saveEncounter(enc);
+  }
+  toast(`${n} × ${m.fr} ajouté${n > 1 ? 's' : ''}`);
+}

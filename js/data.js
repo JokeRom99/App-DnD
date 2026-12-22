@@ -4,8 +4,11 @@ import { library } from './library.js';
 
 export let DB = null;
 
+/** Adresse d'un fichier de data/ : la même pour l'app joueur (racine) et l'app MJ (dossier mj/). */
+export const dataUrl = (name) => new URL(`../data/${name}`, import.meta.url);
+
 export async function loadData() {
-  const [res, resFr] = await Promise.all([fetch('data/srd-2014.json'), fetch('data/srd-2014-fr.json').catch(() => null)]);
+  const [res, resFr] = await Promise.all([fetch(dataUrl('srd-2014.json')), fetch(dataUrl('srd-2014-fr.json')).catch(() => null)]);
   DB = await res.json();
   const fr = resFr?.ok ? await resFr.json().catch(() => null) : null;
   DB.classById = Object.fromEntries(DB.classes.map((c) => [c.id, c]));
