@@ -40,7 +40,7 @@ function card(enc) {
   const xp = enc.monsters.reduce((n, x) => n + x.n * (monster(x.id)?.xp || 0), 0);
   return `<li class="card enc"><h3>${esc(enc.name || 'Sans nom')}</h3>
     <p>${esc(encounterText(enc)) || '<span class="hint">Aucun monstre pour l\'instant</span>'}</p>
-    ${total ? `<p class="hint">${total} créature${total > 1 ? 's' : ''} · ${xp.toLocaleString('fr-FR')} XP</p>` : ''}
+    ${total ? `<p class="hint">${total} créature${total > 1 ? 's' : ''} · ${xp.toLocaleString('fr-FR')} PX</p>` : ''}
     <div class="row"><a class="button primary" href="#/lancer/${enc.id}">Lancer</a><a class="button" href="#/rencontre/${enc.id}">Modifier</a>
       <button class="danger small" data-del="${enc.id}" aria-label="Supprimer la rencontre">✕</button></div></li>`;
 }
@@ -216,7 +216,7 @@ async function fightMenu(app) {
   }
   if (r === 'end') {
     const xp = F.fight().list.filter((c) => c.kind === 'm' && F.isOut(c)).reduce((n, c) => n + (monster(c.ref)?.xp || 0), 0);
-    if (await confirmBox('Terminer le combat', `Le suivi sera effacé et les PV des joueurs reportés dans le groupe.${xp ? ` Monstres vaincus : ${xp.toLocaleString('fr-FR')} XP.` : ''}`, 'Terminer', true)) {
+    if (await confirmBox('Terminer le combat', `Le suivi sera effacé et les PV des joueurs reportés dans le groupe.${xp ? ` Monstres vaincus : ${xp.toLocaleString('fr-FR')} PX.` : ''}`, 'Terminer', true)) {
       F.endFight();
       renderCombat(app);
     }

@@ -1,5 +1,5 @@
 // Bestiaire : chargement, fiche complète d'un monstre et réglages de la liste filtrable.
-import { DB, nm, dataUrl } from '../../js/data.js';
+import { dataUrl } from '../../js/data.js';
 import { esc, signed } from '../../js/ui.js';
 import { crText } from '../../js/rules.js';
 
@@ -12,7 +12,6 @@ export async function loadMonsters() {
 export const monster = (id) => byId[id] || null;
 
 export const ABBR = ['FOR', 'DEX', 'CON', 'INT', 'SAG', 'CHA'];
-const KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const SIZES = [['TP', 'Très petite'], ['P', 'Petite'], ['M', 'Moyenne'], ['G', 'Grande'], ['TG', 'Très grande'], ['Gig', 'Gigantesque']];
 const TYPES = { aberration: 'Aberration', beast: 'Bête', celestial: 'Céleste', construct: 'Créature artificielle', dragon: 'Dragon', elemental: 'Élémentaire',
   fey: 'Fée', fiend: 'Fiélon', giant: 'Géant', humanoid: 'Humanoïde', undead: 'Mort-vivant', monstrosity: 'Monstruosité', swarm: 'Nuée', plant: 'Plante', ooze: 'Vase' };
@@ -28,35 +27,40 @@ const block = (title, list, intro = '') => (list?.length ? `<h4>${title}</h4>${i
 
 /** Résistances, immunités et vulnérabilités en une phrase (rappel dans la fenêtre des dégâts). */
 export function defenses(m) {
-  return [['Vulnérable', m.vul], ['Résiste', m.res], ['Immunisé', m.imm]].filter(([, l]) => l?.length)
-    .map(([t, l]) => `<b>${t} :</b> ${esc(l.join(', '))}`).join('<br>');
+  return [['Vulnérable', m.vul], ['Résiste', m.res], ['Immunisé', m.imm]].filter(([, l]) => l)
+    .map(([t, l]) => `<b>${t} :</b> ${esc(l)}`).join('<br>');
 }
 
 /** Fiche complète. */
 export function statBlock(m) {
   const line = (t, v) => (v ? `<dt>${t}</dt><dd>${v}</dd>` : '');
-  const list = (l) => (l?.length ? esc(l.join(', ')) : '');
+  const text = (t, v) => line(t, v && esc(v));
   return `<div class="stat-block">
-    <p class="hint"><i>${esc(m.tfr)}${m.sub ? ` (${esc(m.sub)})` : ''} de taille ${m.size}, ${esc(m.align)}</i> · ${esc(m.en)}</p>
+    <p class="hint"><i>${esc(m.kind)}</i> · ${esc(m.en)}</p>
     <dl class="meta">
-      ${line('CA', `<b>${m.ac}</b>${m.acn ? ` (${esc(m.acn)})` : ''}`)}
+      ${line('CA', `<b>${m.ac}</b>${m.acn ? ` ${esc(m.acn.includes('(') ? m.acn : `(${m.acn})`)}` : ''}`)}
       ${line('PV', `<b>${m.hp}</b> (${esc(m.hd.replace(/([+-])/g, ' $1 '))})`)}
-      ${line('Vitesse', esc(m.sp))}
-      ${line('FP', `<b>${crText(m.cr)}</b> (${num(m.xp)} XP) · maîtrise ${signed(m.prof)}`)}
+      ${text('Vitesse', m.sp)}
+      ${line('FP', `<b>${crText(m.cr)}</b> (${num(m.xp)} PX) · maîtrise ${signed(m.prof)}`)}
     </dl>
     ${abilityRow(m.ab)}
     <dl class="meta">
-      ${line('Sauvegardes', KEYS.map((k, i) => (m.sv?.[k] != null ? `${ABBR[i]} ${signed(m.sv[k])}` : '')).filter(Boolean).join(', '))}
-      ${line('Compétences', Object.entries(m.sk || {}).map(([k, v]) => `${esc(nm(DB.skillById[k]))} ${signed(v)}`).join(', '))}
-      ${line('Vulnérabilités', list(m.vul))}${line('Résistances', list(m.res))}${line('Immunités', list(m.imm))}
-      ${line('États', m.ci ? `immunisé : ${esc(m.ci.map((c) => nm(DB.conditionById[c]).toLowerCase()).join(', '))}` : '')}
-      ${line('Sens', `${m.sens ? `${esc(m.sens)}, ` : ''}Perception passive ${m.pp}`)}
-      ${line('Langues', esc(m.lang || '—'))}
+      ${text('Sauvegardes', m.sv)}${text('Compétences', m.sk)}
+      ${text('Vulnérabilités', m.vul)}${text('Résistances', m.res)}${text('Immunités', m.imm)}${line('États', m.cit && `immunisé : ${esc(m.cit)}`)}
+      ${text('Sens', m.sens)}${text('Langues', m.lang)}
     </dl>
     ${(m.tr || []).map(entry).join('')}
     ${block('Actions', m.act)}${block('Réactions', m.rea)}
     ${block('Actions légendaires', m.leg, '<p class="hint">3 par round, une seule à la fois, à la fin du tour d\'une autre créature. Récupérées au début de son tour.</p>')}
+    ${m.var ? `<div class="variant">${m.var.map(entry).join('')}</div>` : ''}
+    ${m.info ? `<p class="hint">${esc(m.info).replace(/\n+/g, '<br>')}</p>` : ''}
   </div>`;
+}
+
+/** Bonus au jet de sauvegarde de Constitution. */
+export function conSaveOf(m) {
+  const k = /Con ([+−-])\s?(\d+)/.exec(m.sv || '');
+  return k ? (k[1] === '+' ? 1 : -1) * Number(k[2]) : mod(m.ab[2]);
 }
 
 const CR = [['0', (c) => c === 0], ['1/8', (c) => c === 0.125], ['1/4', (c) => c === 0.25], ['1/2', (c) => c === 0.5],
@@ -67,8 +71,8 @@ export function monsterFilters(extra) {
   const byName = (a, b) => a.fr.localeCompare(b.fr, 'fr');
   return {
     key: 'mj-monsters', items: MONSTERS, noun: ['monstre', 'monstres'], placeholder: 'Rechercher un monstre (français ou anglais)…',
-    text: (m) => `${m.fr} ${m.en}`,
-    row: (m) => `<span>${esc(m.fr)}</span><small>FP ${crText(m.cr)} · ${esc(m.tfr)} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
+    text: (m) => `${m.fr} ${m.en} ${m.alt || ''}`,
+    row: (m) => `<span>${esc(m.fr)}</span><small>FP ${crText(m.cr)} · ${TYPES[m.type]} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
     detail: statBlock,
     sorts: { name: byName, cr: (a, b) => a.cr - b.cr || byName(a, b), crd: (a, b) => b.cr - a.cr || byName(a, b) },
     defaults: { sort: ['name'] },

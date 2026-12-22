@@ -94,3 +94,4 @@ dialog.pad-dlg footer { display: grid; grid-template-columns: 1fr 1fr; }
 /* Listes filtrables : la règle « small en 2e colonne » de style.css ne vaut pas ici */
 .spell-pick .mj-ab small, .bestiary .spell-pick .xname small { grid-column: 1; }
 form > h3 { margin-top: 1rem; }
+.variant { margin-top: .8rem; padding: .5rem .7rem; border-left: 3px solid var(--ember, #e0662c); }

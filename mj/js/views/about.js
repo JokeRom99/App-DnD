@@ -17,9 +17,11 @@ export function renderAbout(app) {
       <p>Android (Chrome) : menu <b>⋮</b> → <b>Ajouter à l'écran d'accueil</b>. iPhone (Safari) : bouton Partager → <b>Sur l'écran d'accueil</b>. Elle fonctionne ensuite sans connexion.</p>
       <p class="hint">Sur iPhone, installe-la vraiment : sinon Safari peut effacer tes données après 7 jours sans visite.</p></section>
     <section class="card"><h3>Sources et licence</h3>
-      <p>Cette application contient du contenu du <b>System Reference Document 5.1</b> (« SRD 5.1 ») de Wizards of the Coast LLC, disponible à l'adresse ${ext('https://dnd.wizards.com/resources/systems-reference-document', 'dnd.wizards.com')}.
-        Le SRD 5.1 est publié sous licence ${ext('https://creativecommons.org/licenses/by/4.0/legalcode', 'Creative Commons Attribution 4.0 International')}.</p>
-      <p>Données structurées issues du projet ${ext('https://github.com/5e-bits/5e-database', '5e-bits/5e-database')} (licence MIT). Les textes français sont une adaptation du SRD 5.1, diffusée sous la même licence CC-BY 4.0.</p>
+      <p>Ce travail comprend la documentation tirée du Document de Référence du Système 5.1 (« SRD 5.1 ») par Wizards of the Coast LLC et disponible à l'adresse
+        ${ext('https://dnd.wizards.com/fr/resources/systems-reference-document', 'dnd.wizards.com')}. Le SRD 5.1 est distribué en vertu de la licence
+        ${ext('https://creativecommons.org/licenses/by/4.0/legalcode.fr', 'Creative Commons Attribution 4.0 International')}.</p>
+      <p>Les fiches de monstres reprennent le texte français du SRD 5.1, mis en forme pour l'application ; les règles de l'écran du MJ en sont des résumés.
+        Noms anglais et vérifications : ${ext('https://github.com/5e-bits/5e-database', '5e-bits/5e-database')} (licence MIT).</p>
       <p>Lecture des QR codes : ${ext('https://github.com/cozmo/jsQR', 'jsQR')} (Apache-2.0).</p>
       <p class="hint">Application non officielle, sans lien avec Wizards of the Coast. Dungeons &amp; Dragons est une marque de Wizards of the Coast.</p></section>
     <p class="app-version">Version ${esc(MJ_VERSION)}</p>`;

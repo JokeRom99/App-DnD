@@ -19,6 +19,19 @@ Application web installable (PWA) pour jouer à Donjons & Dragons 5e (règles 20
 
 Les données restent sur l'appareil de chaque joueur : il n'y a ni serveur ni compte.
 
+## App du MJ (dossier `mj/`)
+
+Deuxième application, à l'adresse du site suivie de `/mj/`, installable à part :
+
+- **Combat** : initiative, tours et rounds, PV, états avec durée, concentration, annulation ;
+- **Rencontres préparées**, à lancer en séance ;
+- **Groupe** : fiches des joueurs par QR code (app joueur : menu ⋮ → « Montrer au MJ »), par fichier ou à la main ;
+- **Bestiaire** : les 317 profils du SRD 5.1 en français ;
+- **Écran du MJ** : états et règles à retrouver vite.
+
+Elle partage `js/`, `css/`, `data/` et `fonts/` avec l'app joueur, mais a son propre cache.
+**Après une modification d'un fichier commun, augmenter la version des deux applis** : `sw.js` + `js/version.js`, et `mj/sw.js` + `mj/js/version.js`.
+
 ## Utiliser l'application
 
 Ouvre le lien GitHub Pages du dépôt dans Chrome sur Android. Ensuite : menu ⋮ → **Ajouter à l'écran d'accueil**.
@@ -29,6 +42,8 @@ Ouvre le lien GitHub Pages du dépôt dans Chrome sur Android. Ensuite : menu �
 |---|---|
 | `index.html`, `css/`, `js/` | l'application (HTML, CSS et JavaScript, sans étape de compilation) |
 | `data/srd-2014.json` | les règles (SRD 5.1), générées par `tools/build_data.py` |
+| `mj/` | l'app du MJ |
+| `data/monsters.json` | le bestiaire, généré par `tools/build_monsters.py` depuis le SRD officiel en français |
 | `sw.js` | mise en cache pour l'usage hors connexion. **Augmenter `VERSION` à chaque mise à jour.** |
 | `tools/` | scripts de préparation des données, noms français (`fr_names.py`) |
 

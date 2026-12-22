@@ -1,6 +1,6 @@
 // Règles du combat : ordre d'initiative, tours, dégâts, états, concentration. Aucune interface ici.
 import { db, save, newId, getPlayer } from './store.js';
-import { monster } from './monsters.js';
+import { monster, conSaveOf } from './monsters.js';
 
 export const mod = (s) => Math.floor((s - 10) / 2);
 export const d20 = () => 1 + Math.floor(Math.random() * 20);
@@ -158,5 +158,5 @@ export function addCond(f, c, k) {
 export function conSave(c) {
   if (c.kind === 'pc') return getPlayer(c.ref)?.saves?.[2] ?? null;
   const m = monster(c.ref);
-  return m ? m.sv?.con ?? mod(m.ab[2]) : 0;
+  return m ? conSaveOf(m) : 0;
 }
