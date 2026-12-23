@@ -91,7 +91,8 @@ export function pickCaps({ list: key, title, to, have = [] }) {
   const badge = (list) => { const n = list.filter(picked).length; return n ? ` · ${n} choisie${n > 1 ? 's' : ''}` : ''; };
   const versions = (list) => {
     const { common, rows } = compare(list.map((g) => (fit ? g[0].new : [g[0].cap[0], g[0].plain])));
-    return `<div class="cap-vers"><p class="cap-common">${common.length ? `<b>Sauf indication :</b> ${common.map(esc).join(' · ')}<br>` : ''}Touche une version pour lire son texte.</p>${list.map((g, i) => row(g, rows[i])).join('')}</div>`;
+    return [common.length ? `<p class="cap-common"><b>Sauf indication :</b> ${common.map(esc).join(' · ')}</p>` : '',
+      `<div class="cap-vers"><p class="cap-hint">Touche une version pour lire son texte.</p>${list.map((g, i) => row(g, rows[i])).join('')}</div>`];
   };
   // une attaque seule de son nom : ses chiffres plutôt que le début de la phrase
   const alone = (g) => {
@@ -103,8 +104,9 @@ export function pickCaps({ list: key, title, to, have = [] }) {
   const family = ([name, list], few) => {
     if (list.length === 1) return alone(list[0]);
     const open = isOpen(name, few);
-    return `<div class="cap-fam ${open ? 'open' : ''}" data-fam="${esc(name)}"><button type="button" class="cap-head" data-c="fam" aria-expanded="${open}"><b>${esc(name)}</b><small>${list.length} versions<span class="fam-n">${badge(list)}</span></small><i>${open ? '▴' : '▾'}</i></button>
-      ${open ? versions(list) : ''}</div>`;
+    const [common, rows] = open ? versions(list) : ['', ''];
+    return `<div class="cap-fam ${open ? 'open' : ''}" data-fam="${esc(name)}"><div class="cap-stick"><button type="button" class="cap-head" data-c="fam" aria-expanded="${open}"><b>${esc(name)}</b><small>${list.length} versions<span class="fam-n">${badge(list)}</span></small><i>${open ? '▴' : '▾'}</i></button>${common}</div>
+      ${rows}</div>`;
   };
   const draw = () => {
     const words = fold(query).split(/\s+/).filter(Boolean);
@@ -165,7 +167,10 @@ export function pickCaps({ list: key, title, to, have = [] }) {
           const box = b.closest('.cap-fam');
           const name = box.dataset.fam;
           folds.set(name, !isOpen(name, shownFew));
+          // replié depuis le milieu de ses versions : on reste sur ce nom
+          const hidden = box.getBoundingClientRect().top - $('.pk-scroll').getBoundingClientRect().top - 32;
           box.outerHTML = family([name, shownFams.get(name)], shownFew);
+          if (hidden < 0) $('.pk-scroll').scrollTop += hidden;
           break;
         }
         case 'open': {
