@@ -1,6 +1,6 @@
 // Onglet Combat : rencontres préparées, lancement, puis suivi du combat en cours.
 import { icon } from '../../../js/art.js';
-import { esc, signed, toast, modal, confirmBox, askNumber } from '../../../js/ui.js';
+import { esc, signed, toast, modal, confirmBox } from '../../../js/ui.js';
 import { db, getEncounter, saveEncounter, removeEncounter, newId } from '../store.js';
 import * as F from '../fight.js';
 import { monster, statBlock, defenses } from '../monsters.js';
@@ -53,32 +53,87 @@ export function renderLaunch(app, id) {
   const enc = id ? getEncounter(id) : null;
   const players = db().players;
   const main = screen(app, { tab: 'combat', title: enc ? enc.name || 'Sans nom' : 'Combat improvisé', back: '#/combat' });
+  const groups = enc?.monsters || [];
   main.innerHTML = `<form>
     <section class="card"><h3>Initiative des joueurs</h3>
       ${players.map((p) => `<div class="init-row"><label><input type="checkbox" name="on" value="${esc(p.id)}" checked><span>${esc(p.name)} <small>bonus ${signed(p.init)}</small></span></label>
-        <input type="number" inputmode="numeric" name="i-${esc(p.id)}" placeholder="Jet" aria-label="Initiative de ${esc(p.name)}"></div>`).join('')
+        <input type="number" inputmode="numeric" name="i-${esc(p.id)}" placeholder="Total" aria-label="Initiative de ${esc(p.name)}"></div>`).join('')
         || '<p class="empty">Aucun joueur dans le groupe : tu pourras en ajouter depuis l\'onglet Groupe.</p>'}
-      ${players.length ? '<p class="hint">Note le total annoncé par chaque joueur, bonus compris. Une case vide est tirée au sort par l\'app.</p>' : ''}
+      ${players.length ? '<p class="hint">Chaque joueur lance son dé et annonce son total, bonus compris. Une case vide pourra être complétée pendant le combat.</p>' : ''}
     </section>
     <section class="card"><h3>Monstres</h3>
       <p>${enc ? esc(encounterText(enc)) || 'Aucun.' : 'Tu les ajouteras pendant le combat avec le bouton ＋.'}</p>
+      ${groups.length ? `${ROLL_CHOICE}
       <label class="radio"><input type="checkbox" name="shared" checked><span>Même initiative pour les monstres identiques</span></label>
-      <label class="radio"><input type="checkbox" name="rollhp"><span>Tirer les PV aux dés <small>(sinon la moyenne)</small></span></label>
+      <div id="m-inits" hidden></div>
+      <label class="radio"><input type="checkbox" name="rollhp"><span>Tirer les PV aux dés <small>(sinon la moyenne)</small></span></label>` : ''}
       ${enc?.notes ? `<p class="chosen">${esc(enc.notes).replace(/\n/g, '<br>')}</p>` : ''}
     </section>
     <button class="primary block">${icon('i-sword')}Lancer le combat</button></form>`;
-  main.querySelector('form').addEventListener('submit', (e) => {
+  const form = main.querySelector('form');
+  form.addEventListener('change', (e) => {
+    if (!['roll', 'shared'].includes(e.target.name)) return;
+    const box = form.querySelector('#m-inits');
+    box.hidden = form.elements.roll.value !== 'no';
+    box.innerHTML = box.hidden ? '' : initFields(groups.map((x) => [x.id, x.n]), form.elements.shared.checked);
+  });
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
+    const fd = new FormData(form);
     const on = fd.getAll('on');
-    const list = players.filter((p) => on.includes(p.id)).map((p) => {
-      const v = parseInt(fd.get(`i-${p.id}`), 10);
-      return F.fromPlayer(p, Number.isNaN(v) ? F.d20() + p.init : v);
-    });
-    for (const x of enc?.monsters || []) list.push(...F.fromMonster(x.id, x.n, { rollHp: fd.has('rollhp'), shared: fd.has('shared') }));
+    const list = players.filter((p) => on.includes(p.id)).map((p) => F.fromPlayer(p, number(fd.get(`i-${p.id}`))));
+    for (const x of groups) list.push(...F.fromMonster(x.id, x.n, { rollHp: fd.has('rollhp'), ...initOptions(fd, x.id, x.n) }));
     F.startFight(enc?.name || 'Combat', list);
     location.hash = '#/combat';
   });
+}
+
+/** Nombre saisi, ou null si la case est vide. */
+const number = (v) => { const i = parseInt(v, 10); return Number.isNaN(i) ? null : i; };
+
+// Question posée à chaque fois : rien n'est coché d'avance, et il faut répondre pour continuer
+const ROLL_CHOICE = `<p class="roll-q"><b>Lancer l'initiative des monstres ?</b></p>
+  <div class="segmented"><label><input type="radio" name="roll" value="yes" required> Oui, l'app lance</label><label><input type="radio" name="roll" value="no"> Non, je la saisis</label></div>`;
+
+/** Cases d'initiative des monstres : une par espèce, ou une par créature. */
+function initFields(list, shared) {
+  return list.map(([id, n]) => {
+    const m = monster(id);
+    if (!m) return '';
+    return Array.from({ length: shared ? 1 : n }, (_, i) => {
+      const name = `${m.fr}${n > 1 ? (shared ? ` × ${n}` : ` (${i + 1})`) : ''}`;
+      return `<div class="init-row"><label><span>${esc(name)} <small>bonus ${signed(F.mod(m.ab[1]))}</small></span></label>
+        <input type="number" inputmode="numeric" name="m-${id}" placeholder="Total" aria-label="Initiative de ${esc(name)}"></div>`;
+    }).join('');
+  }).join('');
+}
+
+/** Réponses du formulaire → options de fromMonster. */
+function initOptions(fd, id, n) {
+  if (fd.get('roll') === 'yes') return { roll: true, shared: fd.has('shared') };
+  const v = fd.getAll(`m-${id}`).map(number);
+  return { inits: Array.from({ length: n }, (_, i) => (fd.has('shared') ? v[0] : v[i]) ?? null) };
+}
+
+/** Saisie des initiatives d'une ou plusieurs créatures. Renvoie la liste des valeurs (null : case vide), ou null si annulé. */
+export function initDialog(list, title = 'Initiative') {
+  return modal({
+    title,
+    body: `${list.map((c, i) => `<div class="init-row"><label><span>${esc(c.name)}${c.bonus != null ? ` <small>bonus ${signed(c.bonus)}</small>` : ''}</span></label>
+      <input type="number" inputmode="numeric" name="v${i}" value="${c.init ?? ''}" placeholder="Total" aria-label="Initiative de ${esc(c.name)}"></div>`).join('')}
+      <p class="hint">Total du dé, bonus compris.</p>`,
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => list.map((_, i) => number(d.querySelector(`[name=v${i}]`).value)) }],
+  });
+}
+/** Bonus d'initiative connu d'une créature du combat. */
+const initBonus = (c) => (c.kind === 'pc' ? db().players.find((p) => p.id === c.ref)?.init : c.kind === 'm' ? F.mod(c.dex) : null);
+
+/** Modifie l'initiative de créatures du combat. Renvoie vrai si quelque chose a changé. */
+export async function editInit(list) {
+  const v = await initDialog(list.map((c) => ({ name: c.name, init: c.init, bonus: initBonus(c) })), list.length > 1 ? 'Initiatives à compléter' : 'Initiative');
+  if (!v || list.every((c, i) => c.init === v[i])) return false;
+  F.change((f) => list.forEach((c, i) => F.setInit(f, c, v[i])));
+  return true;
 }
 
 // --- Combat en cours ----------------------------------------------------------------------
@@ -112,7 +167,8 @@ function renderFight(app) {
     app.querySelector('#sub').innerHTML = `Round <b>${f.round}</b>${cur ? ` · au tour de <b>${esc(cur.name)}</b>` : ''}`;
     app.querySelector('#undo').disabled = !F.canUndo();
     app.querySelector('#next').disabled = !f.list.length;
-    main.innerHTML = f.list.length ? `<ul class="fight">${f.list.map((c) => row(c, c.uid === f.turn)).join('')}</ul>`
+    const missing = f.list.filter((c) => c.init === null);
+    main.innerHTML = f.list.length ? `${missing.length ? `<button class="block init-miss" data-act="inits">${missing.length > 1 ? `${missing.length} initiatives` : `Initiative de ${esc(missing[0].name)}`} à compléter</button>` : ''}<ul class="fight">${f.list.map((c) => row(c, c.uid === f.turn)).join('')}</ul>`
       : '<p class="empty">Personne pour l\'instant. Ajoute des créatures avec le bouton ＋ en haut.</p>';
   };
   draw();
@@ -128,7 +184,10 @@ function renderFight(app) {
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
+    if (b.dataset.act === 'inits') { if (await editInit(F.fight().list.filter((x) => x.init === null))) draw(); return; }
     const c = F.creature(b.closest('[data-uid]').dataset.uid);
+    if (b.dataset.act === 'init') { if (await editInit([c])) draw(); }
+    if (b.dataset.act === 'less' || b.dataset.act === 'more') { step(c, b.dataset.act === 'less' ? -1 : 1); draw(); }
     if (b.dataset.act === 'hp') { if (await hpDialog(c)) draw(); }
     if (b.dataset.act === 'cond') { if (await condDialog(c)) draw(); }
   });
@@ -141,15 +200,37 @@ function row(c, turn) {
   const out = F.isOut(c);
   return `<li class="fighter ${c.kind} ${turn ? 'turn' : ''} ${out ? 'out' : ''}" data-uid="${c.uid}">
     <div class="f-main">
-      <span class="f-init" aria-label="Initiative ${c.init}">${c.init}</span>
-      <a class="f-name" href="#/combat/${c.uid}"><b>${esc(c.name)}</b><small>CA ${c.ac}${c.note ? ` · ${esc(c.note)}` : ''}</small></a>
-      <button class="f-cond" data-act="cond" aria-label="Ajouter un état à ${esc(c.name)}">＋ état</button>
+      <button class="f-init ${c.init === null ? 'miss' : ''}" data-act="init" aria-label="Initiative de ${esc(c.name)} : ${c.init ?? 'à compléter'}">${c.init ?? '?'}</button>
+      <div class="f-id"><a class="f-name" href="#/combat/${c.uid}"><b>${esc(c.name)}</b></a>
+        <span class="f-sub"><small>CA ${c.ac}</small><button class="f-cond" data-act="cond" aria-label="Ajouter un état à ${esc(c.name)}">＋ état</button></span></div>
+      <button class="f-step" data-act="less" aria-label="Retirer 1 PV à ${esc(c.name)}" ${c.hp <= 0 && !c.temp ? 'disabled' : ''}>−</button>
       <button class="f-hp" data-act="hp" aria-label="PV de ${esc(c.name)} : ${c.hp} sur ${c.max}">${out ? '<b>Vaincu</b>' : c.hp <= 0 ? '<b class="down">À terre</b>'
     : `<span><b>${c.hp}</b>/${c.max}</span>`}${c.temp ? `<small class="temp">+${c.temp}</small>` : ''}<i class="f-bar"><i style="width:${pct}%" class="${pct <= 25 ? 'low' : pct <= 50 ? 'mid' : ''}"></i></i></button>
+      <button class="f-step" data-act="more" aria-label="Rendre 1 PV à ${esc(c.name)}" ${c.hp >= c.max ? 'disabled' : ''}>+</button>
     </div>
+    ${c.note ? `<p class="f-note">${esc(c.note)}</p>` : ''}
     ${condChips(c)}
     ${turn && (m || c.kind === 'pc') ? `<details class="cur-sheet" ${showSheet ? 'open' : ''}><summary>${m ? 'Actions et fiche' : 'Fiche du joueur'}</summary>${m ? statBlock(m) : playerSheet(c.ref)}</details>` : ''}
   </li>`;
+}
+
+// Dégâts faits avec − sur une créature concentrée : un seul rappel, pour le total, quand on a fini d'appuyer
+const taps = new Map();
+/** Retire ou rend 1 PV depuis la liste. */
+function step(c, d) {
+  const conc = F.change(() => (d < 0 ? F.damage(c, 1) : F.heal(c, 1)), `pv-${c.uid}`);
+  const t = taps.get(c.uid);
+  clearTimeout(t?.timer);
+  if (conc === 'lost') { taps.delete(c.uid); toast(`${c.name} perd sa concentration`); return; }
+  const n = Math.max(0, (t?.n || 0) - d);
+  if (!n || !c.conc) { taps.delete(c.uid); return; }
+  taps.set(c.uid, { n, timer: setTimeout(async () => {
+    taps.delete(c.uid);
+    const now = F.fight() && F.creature(c.uid); // le combat a pu changer entre-temps (annulation, fin)
+    if (!now?.conc || document.querySelector('dialog[open]')) return;
+    await concentrationDialog(now, Math.max(10, Math.floor(n / 2)));
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  }, 1200) });
 }
 
 /** Pavé numérique : dégâts, soins, PV temporaires. */
@@ -238,7 +319,9 @@ async function addDialog() {
   if (r === 'm') {
     const list = await pickMonsters({ here: F.fight().list.filter((c) => c.kind === 'm').map((c) => c.ref) });
     if (!list) return false;
-    F.change((f) => { for (const [id, n] of list) F.addCreatures(f, F.fromMonster(id, n, {}, f.list)); });
+    const opts = await monsterInits(list);
+    if (!opts) return false;
+    F.change((f) => { for (const [id, n] of list) F.addCreatures(f, F.fromMonster(id, n, opts(id, n), f.list)); });
     return true;
   }
   if (r === 'x') {
@@ -246,16 +329,41 @@ async function addDialog() {
       title: 'Créature libre',
       body: `<label class="field">Nom <input name="name" placeholder="Ex. : Garde du village"></label>
         <div class="base-grid"><label>CA<input type="number" inputmode="numeric" name="ac" value="10"></label><label>PV<input type="number" inputmode="numeric" name="hp" value="10"></label>
-        <label>Initiative<input type="number" inputmode="numeric" name="init" placeholder="dé"></label></div>`,
+        <label>Initiative<input type="number" inputmode="numeric" name="init" placeholder="?"></label></div>`,
       buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: (d) => Object.fromEntries(new FormData(d.querySelector('form'))) }],
     });
     if (!v) return false;
     const n = (x, def) => { const i = parseInt(x, 10); return Number.isNaN(i) ? def : i; };
-    F.change((f) => F.addCreatures(f, [F.fromCustom({ name: v.name.trim() || 'Créature', ac: n(v.ac, 10), hp: Math.max(1, n(v.hp, 10)), init: n(v.init, F.d20()) })]));
+    F.change((f) => F.addCreatures(f, [F.fromCustom({ name: v.name.trim() || 'Créature', ac: n(v.ac, 10), hp: Math.max(1, n(v.hp, 10)), init: number(v.init) })]));
     return true;
   }
-  const init = await askNumber(r.name, `Initiative (total, bonus ${signed(r.init)} compris) :`);
-  if (init === null) return false;
-  F.change((f) => F.addCreatures(f, [F.fromPlayer(r, init)]));
+  const v = await initDialog([{ name: r.name, init: null, bonus: r.init }]);
+  if (!v) return false;
+  F.change((f) => F.addCreatures(f, [F.fromPlayer(r, v[0])]));
   return true;
+}
+
+/** Demande l'initiative de monstres ajoutés en cours de combat. Renvoie (id, n) → options de fromMonster, ou null si annulé. */
+export async function monsterInits(list) {
+  const fd = await modal({
+    title: 'Initiative des monstres',
+    body: `${ROLL_CHOICE}${list.some(([, n]) => n > 1) ? '<label class="radio"><input type="checkbox" name="shared" checked><span>Même initiative pour les monstres identiques</span></label>' : '<input type="hidden" name="shared" value="1">'}
+      <div id="m-inits" hidden></div>`,
+    buttons: [{ label: 'Annuler', value: null }, { label: 'Ajouter', primary: true, value: (d) => new FormData(d.querySelector('form')) }],
+    onOpen: (d) => {
+      const form = d.querySelector('form');
+      const add = d.querySelector('footer .primary');
+      d.querySelector('footer button:not(.primary)').formNoValidate = true;
+      add.disabled = true;
+      form.addEventListener('change', (e) => {
+        if (!['roll', 'shared'].includes(e.target.name)) return;
+        add.disabled = !form.elements.roll.value;
+        const box = d.querySelector('#m-inits');
+        box.hidden = form.elements.roll.value !== 'no';
+        const sh = form.elements.shared;
+        box.innerHTML = box.hidden ? '' : initFields(list, sh.type === 'hidden' || sh.checked);
+      });
+    },
+  });
+  return fd && ((id, n) => initOptions(fd, id, n));
 }

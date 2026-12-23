@@ -24,9 +24,14 @@ export const isOut = (c) => c.kind !== 'pc' && c.hp <= 0;
 const past = [];
 export const canUndo = () => past.length > 0;
 export const clearUndo = () => { past.length = 0; };
-/** Applique un changement au combat, l'enregistre, et permet de l'annuler. */
-export function change(fn) {
-  past.push(JSON.stringify(fight()));
+let lastKey = null;
+let lastAt = 0;
+/** Applique un changement au combat, l'enregistre, et permet de l'annuler. Des changements rapprochés de même `key` s'annulent d'un coup. */
+export function change(fn, key = null) {
+  const now = Date.now();
+  if (!key || key !== lastKey || now - lastAt > 1500 || !past.length) past.push(JSON.stringify(fight()));
+  lastKey = key;
+  lastAt = now;
   if (past.length > 30) past.shift();
   const r = fn(fight());
   save();
@@ -34,25 +39,29 @@ export function change(fn) {
 }
 export function undo() {
   if (!past.length) return false;
+  lastKey = null;
   db().fight = JSON.parse(past.pop());
   save();
   return true;
 }
 
+// Une initiative pas encore saisie vaut null : la créature attend en fin de liste.
+const rank = (c) => c.init ?? -1000;
 function sortList(f) {
-  f.list.sort((a, b) => b.init - a.init || b.dex - a.dex || (a.kind === 'pc' ? 0 : 1) - (b.kind === 'pc' ? 0 : 1) || a.name.localeCompare(b.name, 'fr', { numeric: true }));
+  f.list.sort((a, b) => rank(b) - rank(a) || b.dex - a.dex || (a.kind === 'pc' ? 0 : 1) - (b.kind === 'pc' ? 0 : 1) || a.name.localeCompare(b.name, 'fr', { numeric: true }));
 }
 
 export function fromPlayer(p, init) {
   return { uid: newId(), kind: 'pc', ref: p.id, name: p.name, init, dex: p.ab?.[1] ?? 10, ac: p.ac, hp: Math.min(p.hp ?? p.max, p.max), max: p.max, temp: 0, conds: [], conc: false, note: '' };
 }
 
-/** Crée `n` monstres. opts : { rollHp, shared (même initiative pour tous), init }. `list` sert à continuer la numérotation. */
+/** Crée `n` monstres. opts : { rollHp, roll (l'app lance l'initiative), shared (un seul jet pour tous), inits (valeurs saisies, null : à compléter) }. `list` sert à continuer la numérotation. */
 export function fromMonster(id, n, opts = {}, list = []) {
   const m = monster(id);
   if (!m) return [];
   const bonus = mod(m.ab[1]);
-  const common = opts.init ?? d20() + bonus;
+  const common = d20() + bonus;
+  const init = (i) => (opts.roll ? (opts.shared === false ? d20() + bonus : common) : opts.inits?.[i] ?? null);
   const same = list.filter((c) => c.ref === id);
   // le premier du nom reçoit un numéro dès qu'il n'est plus seul
   if (same.length === 1 && same[0].name === m.fr) same[0].name = `${m.fr} 1`;
@@ -60,7 +69,7 @@ export function fromMonster(id, n, opts = {}, list = []) {
   return Array.from({ length: n }, (_, i) => {
     const hp = opts.rollHp ? Math.max(1, roll(m.hd)) : m.hp;
     return { uid: newId(), kind: 'm', ref: id, name: n + same.length > 1 ? `${m.fr} ${last + i + 1}` : m.fr,
-      init: opts.shared === false && opts.init == null ? d20() + bonus : common, dex: m.ab[1], ac: m.ac, hp, max: hp, temp: 0, conds: [], conc: false, note: '' };
+      init: init(i), dex: m.ab[1], ac: m.ac, hp, max: hp, temp: 0, conds: [], conc: false, note: '' };
   });
 }
 
@@ -70,7 +79,7 @@ export function fromCustom({ name, ac, hp, init }) {
 
 export function startFight(name, list) {
   past.length = 0;
-  const f = { id: newId(), name, round: 1, turn: null, list, startedAt: new Date().toISOString() };
+  const f = { id: newId(), name, round: 1, turn: null, moved: false, list, startedAt: new Date().toISOString() };
   sortList(f);
   f.turn = f.list[0]?.uid || null;
   db().fight = f;
@@ -91,10 +100,15 @@ export function endFight() {
 export function addCreatures(f, list) {
   f.list.push(...list);
   sortList(f);
-  if (!f.turn) f.turn = f.list[0]?.uid || null;
+  if (!f.turn || f.moved === false) f.turn = f.list[0]?.uid || null;
 }
 
-export function setInit(f, c, init) { c.init = init; sortList(f); }
+export function setInit(f, c, init) {
+  c.init = init;
+  sortList(f);
+  // personne n'a encore joué : c'est toujours au premier de la liste
+  if (f.moved === false) f.turn = f.list[0].uid;
+}
 
 export function removeCreature(f, uid) {
   if (f.turn === uid) {
@@ -113,6 +127,7 @@ export function removeCreature(f, uid) {
  */
 export function nextTurn(f) {
   if (!f.list.length) return [];
+  f.moved = true;
   const ended = [];
   const i = f.list.findIndex((c) => c.uid === f.turn);
   const cur = f.list[i];

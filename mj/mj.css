@@ -127,3 +127,30 @@ dialog.picker[open] { display: flex; flex-direction: column; }
 .picker footer { flex: none; display: flex; align-items: center; gap: .7rem; padding: .55rem .9rem calc(.55rem + env(safe-area-inset-bottom)); background: linear-gradient(#2a120b, #1a0c08); border-top: 2px solid #8c5a22; }
 .pk-cart { flex: 1; min-width: 0; margin: 0; max-height: 2.7em; overflow-y: auto; line-height: 1.35; font-size: .95rem; }
 .picker footer button { flex: none; min-height: 50px; }
+
+/* Combat : initiative à toucher, PV avec − et + */
+.fighter button { touch-action: manipulation; }
+.f-main { align-items: center; gap: .3rem; }
+.f-init { flex: 0 0 2.3rem; padding: 0; min-height: 52px; border: 0; background: none; }
+.f-init.miss { color: #ffb27a; border: 1px dashed #e0662c; }
+.f-id { flex: 1; min-width: 0; }
+.f-id .f-name { display: block; padding: .15rem 0; }
+.f-sub { display: flex; align-items: center; gap: .5rem; }
+.f-sub small { white-space: nowrap; }
+.f-cond { min-height: 34px; padding: .1rem .55rem; }
+.f-hp { flex-basis: 4.7rem; padding-inline: .2rem; }
+.f-hp span b { font-size: 1.2rem; }
+.f-step { flex: 0 0 42px; min-height: 52px; padding: 0; font-size: 1.5rem; font-weight: 700; }
+.f-note { margin: 0; padding: 0 .6rem .45rem 3rem; font-size: .85rem; color: #c9a77a; }
+.init-miss { margin: 0 0 .6rem; border: 1px dashed #e0662c; color: #ffb27a; }
+.roll-q { margin: .6rem 0 .4rem; }
+#m-inits { margin: .3rem 0 .6rem; }
+@media (max-width: 375px) {
+  .f-main { gap: .2rem; }
+  .f-step { flex-basis: 36px; }
+  .f-hp { flex-basis: 4.1rem; }
+  .f-init { flex-basis: 1.9rem; }
+  .f-id .f-name { font-size: .85rem; letter-spacing: 0; }
+  .f-sub { gap: .25rem; }
+  .f-cond { padding-inline: .3rem; }
+}

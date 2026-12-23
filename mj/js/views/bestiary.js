@@ -5,6 +5,7 @@ import { db, saveEncounter, newId, toggleFav, addRecent } from '../store.js';
 import * as F from '../fight.js';
 import { monster, monsterFilters, statBlock, favButton } from '../monsters.js';
 import { screen, gear } from '../nav.js';
+import { monsterInits } from './combat.js';
 import { addMonster } from './encounter.js';
 
 export function renderBestiary(app) {
@@ -32,8 +33,11 @@ async function use(id) {
   });
   if (!r) return;
   const n = Math.max(1, Math.min(50, Math.floor(r.n) || 1));
-  if (r.to === 'fight') F.change((f) => F.addCreatures(f, F.fromMonster(id, n, {}, f.list)));
-  else {
+  if (r.to === 'fight') {
+    const o = await monsterInits([[id, n]]);
+    if (!o) return;
+    F.change((f) => F.addCreatures(f, F.fromMonster(id, n, o(id, n), f.list)));
+  } else {
     const enc = db().encounters.find((x) => x.id === r.to) || { id: newId(), name: '', monsters: [], notes: '' };
     addMonster(enc, id, n);
     saveEncounter(enc);

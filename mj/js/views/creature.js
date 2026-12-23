@@ -5,7 +5,7 @@ import { icon } from '../../../js/art.js';
 import * as F from '../fight.js';
 import { monster, statBlock } from '../monsters.js';
 import { screen } from '../nav.js';
-import { hpDialog } from './combat.js';
+import { hpDialog, editInit } from './combat.js';
 import { playerSheet } from './group.js';
 
 /** États en cours, en petites étiquettes. */
@@ -60,7 +60,7 @@ export function renderCreature(app, uid) {
     main.innerHTML = `
       <section class="card">
         <p class="hp-value"><b>${c.hp}</b> / ${c.max} PV${c.temp ? ` <span class="temp-in">+${c.temp} temp.</span>` : ''} · CA ${c.ac}</p>
-        <div class="row two"><button data-act="hp" class="primary">Dégâts / soins</button><button data-act="init">Initiative : ${c.init}</button></div>
+        <div class="row two"><button data-act="hp" class="primary">Dégâts / soins</button><button data-act="init">Initiative : ${c.init ?? 'à compléter'}</button></div>
       </section>
       <section class="card"><h3>États</h3>
         ${c.conc ? '<p><b>Concentration</b> <button class="link" data-act="unconc">retirer</button></p>' : ''}
@@ -82,7 +82,7 @@ export function renderCreature(app, uid) {
     if (act === 'cond') await condDialog(c);
     if (act === 'unconc') F.change(() => { c.conc = false; });
     if (act === 'uncond') F.change(() => { c.conds.splice(Number(b.dataset.i), 1); });
-    if (act === 'init') { const n = await askNumber(c.name, 'Nouvelle initiative :', c.init); if (n !== null) F.change((f) => F.setInit(f, c, n)); }
+    if (act === 'init') await editInit([c]);
     if (act === 'ac') { const n = await askNumber(c.name, "Classe d'armure :", c.ac); if (n !== null) F.change(() => { c.ac = n; }); }
     if (act === 'max') { const n = await askNumber(c.name, 'PV maximum :', c.max); if (n > 0) F.change(() => { c.max = n; c.hp = Math.min(c.hp, n); }); }
     if (act === 'rename') {
