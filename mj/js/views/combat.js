@@ -82,7 +82,7 @@ export function renderLaunch(app, id) {
     const on = fd.getAll('on');
     const list = players.filter((p) => on.includes(p.id)).map((p) => F.fromPlayer(p, number(fd.get(`i-${p.id}`))));
     for (const x of groups) list.push(...F.fromMonster(x.id, x.n, { rollHp: fd.has('rollhp'), ...initOptions(fd, x.id, x.n) }));
-    F.startFight(enc?.name || 'Combat', list);
+    F.startFight(enc?.name || 'Combat', list, enc?.notes.trim() || '');
     location.hash = '#/combat';
   });
 }
@@ -172,6 +172,10 @@ document.addEventListener('visibilitychange', () => { if (onCombat()) keepAwake(
 window.addEventListener('hashchange', () => { if (!onCombat()) { wake?.release(); wake = null; } });
 
 let showSheet = false;
+let showNotes = false;
+// Place dans la liste, retrouvée en revenant d'une fiche ou d'un autre onglet
+let place = { fight: null, y: 0 };
+window.addEventListener('scroll', () => { if (document.querySelector('.fight')) place = { fight: F.fight()?.id, y: window.scrollY }; }, { passive: true });
 
 function renderFight(app) {
   const main = screen(app, {
@@ -188,10 +192,12 @@ function renderFight(app) {
     app.querySelector('#undo').disabled = !F.canUndo();
     app.querySelector('#next').disabled = !f.list.length;
     const missing = f.list.filter((c) => c.init === null);
-    main.innerHTML = f.list.length ? `${missing.length ? `<button class="block init-miss" data-act="inits">${missing.length > 1 ? `${missing.length} initiatives` : `Initiative de ${esc(missing[0].name)}`} à compléter</button>` : ''}<ul class="fight">${f.list.map((c) => row(c, c.uid === f.turn)).join('')}</ul>`
-      : '<p class="empty">Personne pour l\'instant. Ajoute des créatures avec le bouton ＋ en haut.</p>';
+    const notes = f.notes ? `<details class="fight-notes" ${showNotes ? 'open' : ''}><summary>Notes de la rencontre</summary><p>${esc(f.notes).replace(/\n/g, '<br>')}</p></details>` : '';
+    main.innerHTML = notes + (f.list.length ? `${missing.length ? `<button class="block init-miss" data-act="inits">${missing.length > 1 ? `${missing.length} initiatives` : `Initiative de ${esc(missing[0].name)}`} à compléter</button>` : ''}<ul class="fight">${f.list.map((c) => row(c, c.uid === f.turn)).join('')}</ul>`
+      : '<p class="empty">Personne pour l\'instant. Ajoute des créatures avec le bouton ＋ en haut.</p>');
   };
   draw();
+  if (place.fight === F.fight().id) window.scrollTo(0, place.y);
   app.querySelector('#next').addEventListener('click', () => {
     const ended = F.change(F.nextTurn);
     draw();
@@ -201,29 +207,35 @@ function renderFight(app) {
   app.querySelector('#undo').addEventListener('click', () => { if (F.undo()) { draw(); toast('Dernière action annulée'); } });
   app.querySelector('#add').addEventListener('click', async () => { if (await addDialog()) draw(); });
   app.querySelector('#menu').addEventListener('click', () => fightMenu(app));
+  // la ligne d'un vaincu rétrécit : un appui de trop sur « − » ne doit pas tomber sur la créature d'en dessous
+  let quiet = 0;
+  main.addEventListener('click', (e) => { if (Date.now() < quiet) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   main.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
     if (b.dataset.act === 'inits') { if (await editInit(F.fight().list.filter((x) => x.init === null))) draw(); return; }
     const c = F.creature(b.closest('[data-uid]').dataset.uid);
     if (b.dataset.act === 'init') { if (await editInit([c])) draw(); }
-    if (b.dataset.act === 'less' || b.dataset.act === 'more') { step(c, b.dataset.act === 'less' ? -1 : 1); draw(); }
+    if (b.dataset.act === 'less' || b.dataset.act === 'more') { step(c, b.dataset.act === 'less' ? -1 : 1); draw(); if (F.isOut(c)) quiet = Date.now() + 700; }
     if (b.dataset.act === 'hp') { if (await hpDialog(c)) draw(); }
   });
-  main.addEventListener('toggle', (e) => { if (e.target.matches('.cur-sheet')) showSheet = e.target.open; }, true);
+  main.addEventListener('toggle', (e) => { if (e.target.matches('.cur-sheet')) showSheet = e.target.open; if (e.target.matches('.fight-notes')) showNotes = e.target.open; }, true);
 }
 
 function row(c, turn) {
   const m = c.kind === 'm' && monster(c.ref);
   const pct = Math.max(0, Math.min(100, (c.hp / c.max) * 100));
   const out = F.isOut(c);
-  return `<li class="fighter ${c.kind} ${turn ? 'turn' : ''} ${out ? 'out' : ''}" data-uid="${c.uid}">
+  // vaincu : une seule ligne ; toucher « Vaincu » ouvre le pavé, pour le soigner
+  if (out) return `<li class="fighter ${c.kind} ${turn ? 'turn' : ''} out" data-uid="${c.uid}"><div class="f-main"><span class="f-init">${c.init ?? '–'}</span><a class="f-name" href="#/combat/${c.uid}"><b>${esc(c.name)}</b></a>
+    <button class="f-dead" data-act="hp" aria-label="PV de ${esc(c.name)} : vaincu">Vaincu</button></div></li>`;
+  return `<li class="fighter ${c.kind} ${turn ? 'turn' : ''}" data-uid="${c.uid}">
     <div class="f-main">
       <button class="f-init ${c.init === null ? 'miss' : ''}" data-act="init" aria-label="Initiative de ${esc(c.name)} : ${c.init ?? 'à compléter'}">${c.init ?? '?'}</button>
       <div class="f-id"><a class="f-name" href="#/combat/${c.uid}"><b>${esc(c.name)}</b></a>
       <div class="f-line"><span class="f-ac" role="img" aria-label="Classe d'armure ${c.ac}"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l17 6c0 17-5 28-17 36C8 36 3 25 3 8z"/></svg><b>${c.ac}</b></span>
       <button class="f-step" data-act="less" aria-label="Retirer 1 PV à ${esc(c.name)}" ${c.hp <= 0 && !c.temp ? 'disabled' : ''}>−</button>
-      <button class="f-hp" data-act="hp" aria-label="PV de ${esc(c.name)} : ${c.hp} sur ${c.max}">${out ? '<b>Vaincu</b>' : c.hp <= 0 ? '<b class="down">À terre</b>'
+      <button class="f-hp" data-act="hp" aria-label="PV de ${esc(c.name)} : ${c.hp} sur ${c.max}">${c.hp <= 0 ? '<b class="down">À terre</b>'
     : `<span><b>${c.hp}</b>/${c.max}</span>`}${c.temp ? `<small class="temp">+${c.temp} temp.</small>` : ''}<i class="f-bar"><i style="width:${pct}%" class="${pct <= 25 ? 'low' : pct <= 50 ? 'mid' : ''}"></i></i></button>
       <button class="f-step" data-act="more" aria-label="Rendre 1 PV à ${esc(c.name)}" ${c.hp >= c.max ? 'disabled' : ''}>+</button></div></div>
     </div>

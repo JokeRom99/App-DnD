@@ -203,3 +203,13 @@ dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 .caps-dlg .pk-sec, .cap-fam.open > .cap-stick { box-shadow: .7rem 0 #1e110d, -.7rem 0 #1e110d; }
 .cond-dur { display: grid; grid-template-columns: 1fr minmax(9rem, auto); gap: .6rem; align-items: center; margin: .35rem 0; }
 .cond-dur span { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.fight-notes { margin: 0 0 .6rem; padding: 0 .8rem; border: 1px solid #c98a35; border-radius: 8px; background: rgb(255 248 230 / .75); }
+.fight-notes summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.fight-notes summary::after { content: '▾'; margin-left: auto; }
+.fight-notes[open] summary::after { content: '▴'; }
+.fight-notes p { margin: 0 0 .7rem; line-height: 1.4; }
+.fighter.out .f-main { min-height: 48px; }
+.fighter.out span.f-init { display: grid; place-items: center; min-height: 44px; font-weight: 700; }
+.fighter.out .f-name { flex: 1; min-width: 0; padding: .3rem 0; }
+.f-dead { flex: none; min-height: 44px; padding: 0 .8rem; }
+#recalc p { margin-top: 0; }

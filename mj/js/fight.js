@@ -79,9 +79,9 @@ export function fromCustom({ name, ac, hp, init }) {
   return { uid: newId(), kind: 'x', ref: null, name, init, dex: 10, ac, hp, max: hp, temp: 0, conds: [], conc: false, note: '' };
 }
 
-export function startFight(name, list) {
+export function startFight(name, list, notes = '') {
   past.length = 0;
-  const f = { id: newId(), name, round: 1, turn: null, moved: false, list, startedAt: new Date().toISOString() };
+  const f = { id: newId(), name, round: 1, turn: null, moved: false, list, notes, startedAt: new Date().toISOString() };
   sortList(f);
   f.turn = f.list[0]?.uid || null;
   db().fight = f;

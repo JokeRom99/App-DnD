@@ -6,6 +6,7 @@ import { db, newId, saveMonster, removeMonster, drafts, toggleFav } from '../sto
 import * as F from '../fight.js';
 import { ABBR, SIZES, TYPES, CRS, xpOf, profOf, monster, refreshMonsters, statBlock, favButton } from '../monsters.js';
 import { pickCaps } from '../caps.js';
+import { rescale } from '../adapt.js';
 import { isMulti, isAttack, compose, counts, simple, subjectOf, multiRows } from '../multi.js';
 import { screen } from '../nav.js';
 import { useMonster } from './bestiary.js';
@@ -66,7 +67,10 @@ export function renderMonsterEdit(app, mode, id) {
   const text = (l, n, v, ph = '', max = 200) => `<label class="field">${l} <input name="${n}" value="${esc(v || '')}" placeholder="${esc(ph)}" maxlength="${max}" autocomplete="off"></label>`;
   const num = (l, n, v, extra = '') => `<label>${l}<input type="number" inputmode="numeric" name="${n}" value="${v ?? ''}" ${extra}></label>`;
   const options = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('');
-  const item = (k, [n, d]) => `<div class="cap" data-list="${k}"><div class="cap-top"><input class="cap-n" value="${esc(n)}" placeholder="Nom" aria-label="Nom" autocomplete="off"><button type="button" data-e="rm" aria-label="Retirer">✕</button></div>
+  // calc : caractéristiques et maîtrise pour lesquelles les chiffres du texte sont justes
+  const calcOf = (m) => JSON.stringify({ ab: m.ab, prof: m.prof });
+  const nums = (t) => (t.match(/\d+/g) || []).join();
+  const item = (k, [n, d], calc) => `<div class="cap" data-list="${k}" data-calc="${esc(calc)}" data-nums="${nums(d)}"><div class="cap-top"><input class="cap-n" value="${esc(n)}" placeholder="Nom" aria-label="Nom" autocomplete="off"><button type="button" data-e="rm" aria-label="Retirer">✕</button></div>
     <textarea class="cap-d" rows="3" placeholder="Description" aria-label="Description">${esc(d)}</textarea></div>`;
   // « Humanoïde (gobelin) de taille P, neutre mauvais » → précision et alignement
   const subOf = (m) => /\(([^)]*)\)/.exec(m.kind)?.[1] || '';
@@ -92,7 +96,8 @@ export function renderMonsterEdit(app, mode, id) {
         <p class="hint" id="hd-info"></p>
         ${text('Armure', 'acn', m.acn, 'Ex. : cuir, bouclier')}${text('Vitesse', 'sp', m.sp, 'Ex. : 9 m, vol 18 m')}
         <h4>Caractéristiques</h4><div class="base-grid">${ABBR.map((a, i) => num(a, `ab${i}`, m.ab[i], 'required min="1" max="30"')).join('')}</div>
-        <p class="hint">Remplis-les, ainsi que le FP, avant de choisir des capacités : les bonus et les DD en dépendent.</p></section>
+        <p class="hint">Remplis-les, ainsi que le FP, avant de choisir des capacités : les bonus et les DD en dépendent. Si tu les changes ensuite, l'app te propose de recalculer.</p>
+        <div id="recalc" class="chosen" hidden><p></p><button type="button" class="block" data-e="recalc">Recalculer</button></div></section>
       <section class="card"><details class="rule"><summary>Défenses, sens et compétences</summary>
         <h4>Jets de sauvegarde</h4><p class="hint">Seulement ceux qu'il maîtrise. Une case vide utilise le bonus de la caractéristique.</p>
         <div class="base-grid">${ABBR.map((a, i) => num(a, `sv${i}`, saveOf(m, i))).join('')}</div>
@@ -101,7 +106,7 @@ export function renderMonsterEdit(app, mode, id) {
         <h4>Immunisé contre les états</h4>
         <div class="chips">${DB.conditions.map((x) => `<label class="chip"><input type="checkbox" name="ci" value="${x.id}" ${m.ci?.includes(x.id) ? 'checked' : ''}>${esc(nm(x))}</label>`).join('')}</div></details></section>
       ${LISTS.filter(([k, , add]) => add || m[k]?.length).map(([k, title, add]) => `<section class="card"><h3>${title}</h3>
-        <div class="caps" data-caps="${k}">${(m[k] || []).filter((x) => x !== multi).map((x) => item(k, x)).join('')}</div>
+        <div class="caps" data-caps="${k}">${(m[k] || []).filter((x) => x !== multi).map((x, i) => item(k, x, m.calc?.[k]?.[i] || calcOf(m))).join('')}</div>
         ${add ? `<button type="button" class="block cap-from" data-e="pick" data-k="${k}">Choisir parmi les monstres existants</button>` : ''}
         ${k === 'act' ? '<button type="button" class="block" data-e="attack">＋ Créer une attaque</button>' : ''}
         ${add ? `<button type="button" class="block" data-e="add" data-k="${k}">＋ Écrire ${add}</button>` : ''}</section>`).join('')}
@@ -160,10 +165,41 @@ export function renderMonsterEdit(app, mode, id) {
       out[k] = [...form().querySelectorAll(`[data-list="${k}"]`)].map((d) => [d.querySelector('.cap-n').value.trim(), d.querySelector('.cap-d').value.trim()]).filter(([n, d]) => n || d);
     }
     if (s('multi')) out.act.unshift([s('multi-n'), s('multi')]);
+    delete out.calc;
     for (const [k, v] of Object.entries(out)) if (k !== 'en' && k !== 'fr' && k !== 'hd' && (v === '' || (Array.isArray(v) && !v.length))) delete out[k];
     return out;
   };
+  /** Brouillon : le formulaire, avec les caractéristiques qui ont servi à chaque capacité. */
+  const keep = () => {
+    const rows = [...form().querySelectorAll('.cap')].filter((d) => d.querySelector('.cap-n').value.trim() || d.querySelector('.cap-d').value.trim());
+    drafts.set(key, { ...collect(), calc: Object.fromEntries(LISTS.map(([k]) => [k, rows.filter((d) => d.dataset.list === k).map((d) => d.dataset.calc)])) });
+  };
+  /** Capacités dont les chiffres ne vont plus avec les caractéristiques ou le FP : [[ligne, nouveau texte], …] */
+  const stale = () => {
+    const to = collect();
+    return [...form().querySelectorAll('.cap')].flatMap((el) => {
+      const from = JSON.parse(el.dataset.calc);
+      if (el.dataset.calc === calcOf(to)) return [];
+      const n = el.querySelector('.cap-n').value;
+      const old = el.querySelector('.cap-d').value;
+      const d = rescale(n, old, from, to);
+      // même résultat sans changement de caractéristique : rien qui dépende de ce qui a changé
+      return d === old || d === rescale(n, old, from, from) ? [] : [[el, d]];
+    });
+  };
+  const recalc = (list) => {
+    const calc = calcOf(collect());
+    for (const [el, d] of list) { el.querySelector('.cap-d').value = d; el.dataset.nums = nums(d); }
+    for (const el of form().querySelectorAll('.cap')) el.dataset.calc = calc;
+    drawMulti();
+    hints();
+    keep();
+  };
+  const plural = (n) => `${n} capacité${n > 1 ? 's' : ''}`;
   const hints = () => {
+    const old = stale();
+    main.querySelector('#recalc').hidden = !old.length;
+    main.querySelector('#recalc p').textContent = old.length ? `Les chiffres de ${plural(old.length)} ne correspondent plus : ${old.map(([el]) => el.querySelector('.cap-n').value.trim()).join(', ')}.` : '';
     const f = form().elements;
     const cr = Number(f.cr.value);
     const same = cr === src.cr;
@@ -176,12 +212,15 @@ export function renderMonsterEdit(app, mode, id) {
 
   draw();
   main.addEventListener('input', (e) => {
+    // chiffres corrigés à la main : ils valent pour les caractéristiques actuelles
+    const cap = e.target.matches('.cap-d') && e.target.closest('.cap');
+    if (cap && nums(e.target.value) !== cap.dataset.nums) Object.assign(cap.dataset, { nums: nums(e.target.value), calc: calcOf(collect()) });
     // changer les dés met les PV à la moyenne ; les PV restent modifiables ensuite
     if (e.target.name === 'hd' && average(e.target.value)) form().elements.hp.value = average(e.target.value);
     hints();
     if (e.target.name === 'multi') known = null;
     if (e.target.name === 'multi' || e.target.closest('[data-list="act"]')) drawMulti();
-    drafts.set(key, collect());
+    keep();
   });
   main.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
   // un champ à corriger peut être dans la partie repliée
@@ -191,9 +230,15 @@ export function renderMonsterEdit(app, mode, id) {
     if (!b) return;
     const append = (k, x) => {
       const box = main.querySelector(`[data-caps="${k}"]`);
-      box.insertAdjacentHTML('beforeend', item(k, x));
+      box.insertAdjacentHTML('beforeend', item(k, x, calcOf(collect())));
       return box.lastElementChild;
     };
+    if (b.dataset.e === 'recalc') {
+      const list = stale();
+      recalc(list);
+      toast(`${plural(list.length)} recalculée${list.length > 1 ? 's' : ''}`);
+      return;
+    }
     if (b.dataset.e === 'mu') {
       const box = form().elements.multi;
       const i = Number(b.closest('.mu-row').dataset.i);
@@ -236,12 +281,19 @@ export function renderMonsterEdit(app, mode, id) {
       drawMulti();
       el.scrollIntoView({ block: 'center' });
     }
-    drafts.set(key, collect());
+    keep();
   });
-  main.addEventListener('submit', (e) => {
+  main.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!collect().fr) { toast('Donne un nom à ton monstre'); form().elements.fr.focus(); return; }
+    const old = stale();
+    if (old.length) {
+      const r = await modal({ title: 'Recalculer avant d\'enregistrer ?', body: `<p>Tu as changé les caractéristiques ou le FP. Les bonus, dégâts et DD de ${plural(old.length)} ne correspondent plus :</p><p><b>${esc(old.map(([el]) => el.querySelector('.cap-n').value.trim()).join(', '))}</b></p>`,
+        buttons: [{ label: 'Recalculer et enregistrer', value: 'yes', primary: true }, { label: 'Enregistrer tel quel', value: 'no' }, { label: 'Annuler', value: null }] });
+      if (!r) return;
+      if (r === 'yes') recalc(old);
+    }
     const m = collect();
-    if (!m.fr) { toast('Donne un nom à ton monstre'); form().elements.fr.focus(); return; }
     if (mode !== 'modifier') Object.assign(m, { id: `perso-${newId()}`, own: true, en: '' });
     if (mode !== 'modifier') delete m.alt;
     saveMonster(m);
