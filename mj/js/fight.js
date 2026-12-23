@@ -39,14 +39,14 @@ export function log(e) {
   f.log.push({ r: f.round, t: f.turn, ...e });
   if (f.log.length > MAX_LOG) f.log.shift();
 }
-/** Auteur probable : la créature dont c'est le tour, si elle est de l'autre camp (dégâts) ou du même (soins). */
+/** Auteur probable : la créature dont c'est le tour, sauf si c'est elle qui les subit ; pour des soins, si elle est du même camp. */
 function author(c, ally) {
   const cur = creature(fight()?.turn);
   if (!cur) return null;
   if (cur === c) return ally ? c.uid : null;
-  return (cur.kind === c.kind) === ally || cur.kind === 'x' || c.kind === 'x' ? cur.uid : null;
+  return !ally || cur.kind === c.kind || cur.kind === 'x' || c.kind === 'x' ? cur.uid : null;
 }
-function logHp(c, k, n, real, tap) {
+function logHp(c, k, n, real, { tap, by = author(c, k === 'heal'), why } = {}) {
   const f = fight();
   if (!f?.list.includes(c)) return;
   touched.add(c.uid);
@@ -60,7 +60,7 @@ function logHp(c, k, n, real, tap) {
     log({ k: sum < 0 ? 'dmg' : 'heal', u: c.uid, n: Math.abs(sum), by: author(c, sum > 0), at: Date.now() });
     return;
   }
-  log({ k, u: c.uid, n, by: author(c, k === 'heal'), ...(real < n && { real }), ...(tap && { at: Date.now() }) });
+  log({ k, u: c.uid, n, by, ...(why && { why }), ...(real < n && { real }), ...(tap && { at: Date.now() }) });
 }
 const naming = (f) => { f.names ??= {}; for (const c of f.list) f.names[c.uid] = [c.name, c.kind]; };
 /** Compare le combat avant et après un changement, et note ce qui n'a pas encore de ligne. */
@@ -222,10 +222,11 @@ export function nextTurn(f) {
   return ended;
 }
 
-/** Dégâts (PV temporaires d'abord). Renvoie le DD du jet de concentration à faire, 'lost' si elle est rompue d'office, sinon null. */
-export function damage(c, n, tap = false) {
-  if (n <= 0) return null;
-  logHp(c, 'dmg', n, Math.min(n, c.hp + c.temp), tap);
+/** Dégâts (PV temporaires d'abord). Renvoie le DD du jet de concentration à faire, 'lost' si elle est rompue d'office, sinon null.
+ * opt : { tap (appui sur −), by (auteur), why (jet réussi, résistance…) }. */
+export function damage(c, n, opt) {
+  if (n <= 0) { if (opt?.why) logHp(c, 'dmg', 0, 0, opt); return null; }
+  logHp(c, 'dmg', n, Math.min(n, c.hp + c.temp), opt);
   const t = Math.min(c.temp, n);
   c.temp -= t;
   c.hp = Math.max(0, c.hp - (n - t));
@@ -233,9 +234,9 @@ export function damage(c, n, tap = false) {
   if (c.hp === 0) { c.conc = false; return 'lost'; }
   return Math.max(10, Math.floor(n / 2));
 }
-export function heal(c, n, tap = false) {
+export function heal(c, n, opt) {
   const real = Math.min(c.max - c.hp, n);
-  if (real > 0) logHp(c, 'heal', real, real, tap);
+  if (real > 0) logHp(c, 'heal', real, real, opt);
   c.hp = Math.min(c.max, c.hp + n);
 }
 

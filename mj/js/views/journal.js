@@ -7,6 +7,7 @@ import * as F from '../fight.js';
 import { monster } from '../monsters.js';
 import { fold } from '../picker.js';
 import { screen } from '../nav.js';
+import { zoneDialog } from './zone.js';
 
 const s = (n) => (Math.abs(n) > 1 ? 's' : '');
 const FILTERS = [['', 'Tout'], ['dmg', 'Dégâts'], ['heal', 'Soins'], ['cond', 'États'], ['conc', 'Concentration'], ['cap', 'Sorts et capacités'], ['down', 'Morts']];
@@ -28,7 +29,11 @@ function phrase(f, i, b, t) {
   const who = (u) => b(f.names?.[u]?.[0] || '?');
   const all = (l) => (l || []).map(who).join(', ');
   switch (e.k) {
-    case 'dmg': return `${e.by ? `${who(e.by)} inflige ${e.n} dégât${s(e.n)} à ${who(e.u)}` : `${who(e.u)} subit ${e.n} dégât${s(e.n)}`}${e.real != null ? ` (il restait ${e.real} PV)` : ''}`;
+    case 'dmg': {
+      const n = `${e.n || 'aucun'} dégât${s(e.n)}`;
+      const more = [e.why && t(e.why), e.real != null && `il restait ${e.real} PV`].filter(Boolean).join(', ');
+      return `${e.by ? `${who(e.by)} ${e.n ? 'inflige' : "n'inflige"} ${n} à ${who(e.u)}` : `${who(e.u)} ${e.n ? 'subit' : 'ne subit'} ${n}`}${more ? ` (${more})` : ''}`;
+    }
     case 'heal': return `${who(e.u)} récupère ${e.n} PV${e.by && e.by !== e.u ? ` grâce à ${who(e.by)}` : ''}`;
     case 'temp': return `${who(e.u)} : ${e.n} PV temporaire${s(e.n)}`;
     case 'set': return `${who(e.u)} : PV corrigés de ${e.a} à ${e.b}`;
@@ -189,20 +194,21 @@ export async function capDialog(uid) {
   const spells = DB.spells.map((x) => nm(x));
   const pick = { x: '', spell: false };
   const isSpell = (x) => spells.some((n) => fold(n) === fold(x));
+  const read = (d) => {
+    const fd = new FormData(d.querySelector('form'));
+    const x = fd.get('x').trim();
+    return { u: fd.get('who'), x: cap1(x), spell: x === pick.x ? pick.spell : isSpell(x), to: fd.getAll('to') };
+  };
   const r = await modal({
     title: 'Sort ou capacité',
     body: `<label class="field">Qui ? <select name="who">${f.list.map((c) => `<option value="${c.uid}" ${c.uid === first ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
       <label class="field">Quoi ? <input name="x" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="Choisis ci-dessous ou écris"></label>
       <div class="chips jr-caps"></div>
       <details class="rule"><summary>Cible (facultatif)</summary><div class="chips">${f.list.filter((c) => !F.isOut(c)).map((c) => `<label class="chip"><input type="checkbox" name="to" value="${c.uid}">${esc(c.name)}</label>`).join('')}</div></details>`,
-    buttons: [{ label: 'Annuler', value: null }, { label: 'Noter', primary: true, value: (d) => {
-      const fd = new FormData(d.querySelector('form'));
-      const x = fd.get('x').trim();
-      return x && { u: fd.get('who'), x: cap1(x), spell: x === pick.x ? pick.spell : isSpell(x), to: fd.getAll('to') };
-    } }],
+    buttons: [{ label: 'Noter', primary: true, value: (d) => read(d) }, { label: 'Noter et infliger des dégâts', value: (d) => ({ ...read(d), zone: true }) }, { label: 'Annuler', value: null }],
     onOpen: (d) => {
       const input = d.querySelector('[name=x]');
-      const ok = d.querySelector('footer .primary');
+      const ok = d.querySelectorAll('footer button:not(:last-child)');
       const box = d.querySelector('.jr-caps');
       const draw = () => {
         const c = F.creature(d.querySelector('[name=who]').value);
@@ -214,9 +220,11 @@ export async function capDialog(uid) {
           list = own.filter((o) => fold(o.x).includes(q));
           list.push(...spells.filter((n) => fold(n).includes(q) && !own.some((o) => fold(o.x) === fold(n))).sort((a, b) => fold(b).startsWith(q) - fold(a).startsWith(q) || a.localeCompare(b, 'fr')).slice(0, 8).map((x) => ({ x, label: x, spell: true })));
         }
+        // un sort trouvé par la recherche reste affiché une fois choisi
+        else if (q && !own.some((o) => o.x === pick.x)) list = [{ x: pick.x, label: pick.x, spell: pick.spell }, ...own];
         box.innerHTML = list.map((o) => `<button type="button" class="chip ${o.x === input.value ? 'on' : ''}" data-x="${esc(o.x)}" ${o.spell ? 'data-spell' : ''} aria-pressed="${o.x === input.value}">${esc(o.label)}${used(o.x) ? ` <small>déjà ×${used(o.x)}</small>` : ''}</button>`).join('')
           || `<p class="hint">${q ? 'Aucun sort de ce nom : ton texte sera noté tel quel.' : 'Écris le début d\'un sort pour le retrouver, ou un texte libre.'}</p>`;
-        ok.disabled = !input.value.trim();
+        for (const b of ok) b.disabled = !input.value.trim();
       };
       draw();
       input.addEventListener('input', draw);
@@ -233,8 +241,8 @@ export async function capDialog(uid) {
       });
     },
   });
-  if (!r) return false;
+  if (!r?.x) return false;
   F.change(() => F.log({ k: 'cap', u: r.u, x: r.x, ...(r.spell && { spell: 1 }), ...(r.to.length && { to: r.to }) }));
-  toast('Noté dans le journal');
+  if (r.zone) await zoneDialog({ by: r.u, to: r.to }); else toast('Noté dans le journal');
   return true;
 }

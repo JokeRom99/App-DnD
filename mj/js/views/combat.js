@@ -8,6 +8,7 @@ import { pickMonsters } from '../picker.js';
 import { screen, gear } from '../nav.js';
 import { condChips, condDialog } from './creature.js';
 import { capDialog } from './journal.js';
+import { zoneDialog, byOptions } from './zone.js';
 import { playerSheet } from './group.js';
 
 export function renderCombat(app) {
@@ -217,6 +218,7 @@ function renderFight(app) {
     if (!b) return;
     if (b.dataset.act === 'inits') { if (await editInit(F.fight().list.filter((x) => x.init === null))) draw(); return; }
     const c = F.creature(b.closest('[data-uid]').dataset.uid);
+    if (b.dataset.act === 'zone') { if (await zoneDialog({ by: c.uid })) draw(); return; }
     if (b.dataset.act === 'cap') { if (await capDialog(c.uid)) draw(); return; }
     if (b.dataset.act === 'init') { if (await editInit([c])) draw(); }
     if (b.dataset.act === 'less' || b.dataset.act === 'more') { step(c, b.dataset.act === 'less' ? -1 : 1); draw(); if (F.isOut(c)) quiet = Date.now() + 700; }
@@ -244,7 +246,7 @@ function row(c, turn) {
     </div>
     ${c.note ? `<p class="f-note">${esc(c.note)}</p>` : ''}
     ${condChips(c)}
-    ${turn ? `<button class="cap-btn ${m || c.kind === 'pc' ? '' : 'alone'}" data-act="cap">＋ Sort / capacité</button>` : ''}
+    ${turn ? '<div class="turn-acts"><button data-act="cap">＋ Sort / capacité</button><button data-act="zone">Dégâts multiples</button></div>' : ''}
     ${turn && (m || c.kind === 'pc') ? `<details class="cur-sheet" ${showSheet ? 'open' : ''}><summary>${m ? 'Actions et fiche' : 'Fiche du joueur'}</summary>${m ? statBlock(m) : playerSheet(c.ref)}</details>` : ''}
   </li>`;
 }
@@ -253,7 +255,7 @@ function row(c, turn) {
 const taps = new Map();
 /** Retire ou rend 1 PV depuis la liste. */
 function step(c, d) {
-  const conc = F.change(() => (d < 0 ? F.damage(c, 1, true) : F.heal(c, 1, true)), `pv-${c.uid}`);
+  const conc = F.change(() => (d < 0 ? F.damage(c, 1, { tap: true }) : F.heal(c, 1, { tap: true })), `pv-${c.uid}`);
   const t = taps.get(c.uid);
   clearTimeout(t?.timer);
   if (conc === 'lost') { taps.delete(c.uid); toast(`${c.name} perd sa concentration`); return; }
@@ -272,14 +274,17 @@ function step(c, d) {
 export async function hpDialog(c) {
   const m = c.kind === 'm' && monster(c.ref);
   const def = m ? defenses(m) : '';
+  const turn = F.fight().turn;
+  const auto = turn === c.uid ? '' : turn; // par défaut, celui dont c'est le tour
   let n = '';
   const val = () => Number(n) || 0;
-  const act = (kind) => () => (val() ? { kind, n: val() } : null);
+  const act = (kind) => (d) => (val() ? { kind, n: val(), by: d.querySelector('[name=by]').value } : null);
   const r = await modal({
     title: c.name,
     body: `<p class="pad-state">${c.hp} / ${c.max} PV${c.temp ? ` <span class="temp-in">+${c.temp} temp.</span>` : ''}</p>
       <output class="pad-out">0</output>
       ${def ? `<div class="pad-def">${def}</div>` : ''}
+      <label class="pad-by"><span>Infligé par</span><select name="by">${byOptions(F.fight(), auto)}</select></label>
       <div class="pad"><button type="button" class="pad-x" data-k="twice" aria-label="Multiplier par deux">×2</button><button type="button" class="pad-x" data-k="half" aria-label="Diviser par deux">½</button>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}
         <button type="button" class="pad-0" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>`,
     buttons: [{ label: 'Dégâts', danger: true, value: act('damage') }, { label: 'Soins', value: act('heal') }, { label: 'PV temp.', value: act('temp') }, { label: '＋ État', value: { kind: 'cond' } }, { label: 'Annuler', value: null }],
@@ -296,14 +301,14 @@ export async function hpDialog(c) {
         state.disabled = val() > 0; // un nombre tapé doit d'abord être appliqué : il ne se perd pas en route
       };
       d.querySelector('.pad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) key(b.dataset.k); });
-      d.addEventListener('keydown', (e) => { if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('del'); });
+      d.addEventListener('keydown', (e) => { if (e.target.matches('select')) return; if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('del'); });
     },
   });
   if (!r) return false;
   if (r.kind === 'cond') return condDialog(c);
   const conc = F.change(() => {
-    if (r.kind === 'damage') return F.damage(c, r.n);
-    if (r.kind === 'heal') F.heal(c, r.n);
+    if (r.kind === 'damage') return F.damage(c, r.n, { by: r.by || null });
+    if (r.kind === 'heal') F.heal(c, r.n, r.by !== auto ? { by: r.by || null } : undefined); // sans choix de ta part, l'app devine
     else c.temp = Math.max(c.temp, r.n); // les PV temporaires ne se cumulent pas
     return null;
   });
@@ -313,7 +318,7 @@ export async function hpDialog(c) {
 }
 
 /** Rappel du jet de concentration. Pour un monstre, l'app lance le dé. */
-async function concentrationDialog(c, dc) {
+export async function concentrationDialog(c, dc) {
   const bonus = F.conSave(c);
   let body = `<p>${esc(c.name)} se concentre sur un sort : <b>jet de sauvegarde de Constitution DD ${dc}</b>${bonus != null ? ` (bonus ${signed(bonus)})` : ''}.</p>`;
   if (c.kind === 'm') {
