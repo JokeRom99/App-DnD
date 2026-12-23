@@ -50,6 +50,12 @@ export function defenses(m) {
 /** Bouton « favori » d'une fiche. */
 export const favButton = (id) => `<button type="button" class="block fav-btn ${isFav(id) ? 'on' : ''}" data-fav="${id}" aria-pressed="${isFav(id)}">${isFav(id) ? '★ Favori' : '☆ Ajouter aux favoris'}</button>`;
 
+/** Lien vers la fiche AideDD (règles 2014) ; pour une variante, celle du monstre d'origine. */
+function aideLink(m) {
+  const slug = m.aide || (m.base && srd.find((x) => x.fr === m.base)?.aide);
+  return slug ? `<a class="aide" href="https://www.aidedd.org/dnd/monstres.php?vf=${encodeURIComponent(slug)}" target="_blank" rel="noopener">Fiche AideDD${m.own ? " du monstre d'origine" : ''} ↗</a>` : '';
+}
+
 /** Fiche complète. */
 export function statBlock(m) {
   const line = (t, v) => (v ? `<dt>${t}</dt><dd>${v}</dd>` : '');
@@ -73,6 +79,7 @@ export function statBlock(m) {
     ${block('Actions légendaires', m.leg, '<p class="hint">3 par round, une seule à la fois, à la fin du tour d\'une autre créature. Récupérées au début de son tour.</p>')}
     ${m.var ? `<div class="variant">${m.var.map(entry).join('')}</div>` : ''}
     ${m.info ? `<p class="hint">${esc(m.info).replace(/\n+/g, '<br>')}</p>` : ''}
+    ${aideLink(m)}
   </div>`;
 }
 

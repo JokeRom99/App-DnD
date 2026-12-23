@@ -42,6 +42,9 @@ def main(pdf, src):
         out[eid] = {k: v for k, v in e.items() if v not in ('', [])}
     miss = {i for i, _ in MONSTERS.values()} - {MONSTERS[e['fr']][0] for e in out.values()}
     if miss: print('Absents :', miss)
+    # adresses des fiches AideDD en français, relevées sur le site (CA et PV identiques aux nôtres)
+    with open(os.path.join(HERE, 'aidedd.json'), encoding='utf-8') as f:
+        for eid, slug in json.load(f).items(): out[eid]['aide'] = slug
     with open(os.path.join(HERE, '..', 'data', 'monsters.json'), 'w', encoding='utf-8') as f:
         json.dump({'source': 'Document de Référence du Système 5.1, Wizards of the Coast LLC', 'license': 'CC-BY-4.0',
                    'dataFrom': 'https://github.com/5e-bits/5e-database', 'monsters': list(out.values())}, f, ensure_ascii=False, separators=(',', ':'))

@@ -227,3 +227,5 @@ dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 .bt-row .xname small { display: block; font-weight: normal; color: #c9a77a; }
 .bt-star { min-height: 48px; padding: 0; border: 0; background: none; font-size: 1.5rem; color: #8c6a45; }
 .bt-star.on { color: #f0c45a; }
+
+.stat-block .aide { display: flex; align-items: center; min-height: 44px; margin-top: .4rem; color: #f0c45a; }
