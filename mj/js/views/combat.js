@@ -184,7 +184,7 @@ function renderFight(app) {
   const main = screen(app, {
     tab: 'combat', title: F.fight().name, sub: ' ',
     actions: '<button class="icon-btn" id="add" aria-label="Ajouter au combat">＋</button><button class="icon-btn" id="menu" aria-label="Menu du combat">⋮</button>',
-    bar: `<div class="turn-bar"><button id="undo" aria-label="Annuler la dernière action">↶ <span>Annuler</span></button><a class="button" id="journal" href="#/journal">${icon('i-quill')}Journal</a><button id="next" class="primary">Suivant ▶</button></div>`,
+    bar: `<div class="turn-bar fight-bar"><button id="end" class="danger" aria-label="Terminer le combat" title="Terminer le combat"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 21V4M6 4h12l-3 4 3 4H6"/></svg></button><button id="undo" aria-label="Annuler la dernière action" title="Annuler">↶</button><a class="button" id="journal" href="#/journal" aria-label="Journal du combat" title="Journal">${icon('i-quill')}</a><button id="next" class="primary">Suivant ▶</button></div>`,
   });
   keepAwake();
   const draw = () => {
@@ -209,6 +209,7 @@ function renderFight(app) {
   });
   app.querySelector('#undo').addEventListener('click', () => { if (F.undo()) { draw(); toast('Dernière action annulée'); } });
   app.querySelector('#add').addEventListener('click', async () => { if (await addDialog()) draw(); });
+  app.querySelector('#end').addEventListener('click', () => endDialog(app));
   app.querySelector('#menu').addEventListener('click', () => fightMenu(app));
   // la ligne d'un vaincu rétrécit : un appui de trop sur « − » ne doit pas tomber sur la créature d'en dessous
   let quiet = 0;
@@ -343,12 +344,15 @@ async function fightMenu(app) {
     F.change((f) => { for (const c of f.list.filter(F.isOut)) F.removeCreature(f, c.uid); });
     renderCombat(app);
   }
-  if (r === 'end') {
-    const xp = F.wonXp(F.fight());
-    if (await confirmBox('Terminer le combat', `Les PV des joueurs seront reportés dans le groupe. Le journal restera consultable dans l'onglet Combat.${xp ? ` Monstres vaincus : ${xp.toLocaleString('fr-FR')} PX.` : ''}`, 'Terminer', true)) {
-      F.endFight();
-      renderCombat(app);
-    }
+  if (r === 'end') await endDialog(app);
+}
+
+/** Demande confirmation, puis termine le combat. */
+async function endDialog(app) {
+  const xp = F.wonXp(F.fight());
+  if (await confirmBox('Terminer le combat', `Les PV des joueurs seront reportés dans le groupe. Le journal restera consultable dans l'onglet Combat.${xp ? ` Monstres vaincus : ${xp.toLocaleString('fr-FR')} PX.` : ''}`, 'Terminer', true)) {
+    F.endFight();
+    renderCombat(app);
   }
 }
 
