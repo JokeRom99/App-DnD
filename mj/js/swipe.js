@@ -30,7 +30,7 @@ export function installSwipe() {
     if (!el || !g?.on) return;
     const from = el.style.transform;
     el.style.transform = '';
-    if (!still()) el.animate([{ transform: from }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+    if (!still()) el.animate([{ transform: from }, { transform: 'none' }], { duration: 120, easing: 'ease-out' });
   };
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1) { back(); g = null; return; }
@@ -50,7 +50,7 @@ export function installSwipe() {
       g.on = true;
     }
     const next = TABS[g.i + (g.dx < 0 ? 1 : -1)];
-    page().style.transform = `translateX(${Math.round(g.dx * (next ? 0.6 : 0.15))}px)`; // au dernier onglet, la page résiste
+    page().style.transform = `translateX(${Math.round(g.dx * (next ? 1 : 0.15))}px)`; // au dernier onglet, la page résiste
   }, { passive: true });
   document.addEventListener('touchcancel', () => { back(); g = null; });
   document.addEventListener('touchend', () => {
@@ -58,14 +58,14 @@ export function installSwipe() {
     const dir = g.dx < 0 ? 1 : -1;
     const next = TABS[g.i + dir];
     const far = Math.abs(g.dx);
-    const quick = far > 45 && far / (Date.now() - g.at) > 0.5;
-    if (!next || !(far > Math.min(110, innerWidth * 0.28) || quick)) { back(); g = null; return; }
+    const quick = far > 35 && far / (Date.now() - g.at) > 0.3;
+    if (!next || !(far > Math.min(70, innerWidth * 0.18) || quick)) { back(); g = null; return; }
     g = null;
     bySwipe = true;
     // l'écran est redessiné par la navigation habituelle ; la nouvelle page entre ensuite du bon côté
     window.addEventListener('hashchange', () => {
       bySwipe = false;
-      if (!still()) page()?.animate([{ transform: `translateX(${dir * 45}%)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      if (!still()) page()?.animate([{ transform: `translateX(${dir * 25}%)` }, { transform: 'none' }], { duration: 110, easing: 'ease-out' });
     }, { once: true });
     location.hash = `#/${next[0]}`;
   });

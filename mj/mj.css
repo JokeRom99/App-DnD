@@ -314,3 +314,4 @@ dialog.zone-dlg, dialog.zone-dlg form { max-height: 94dvh; }
 /* Glisser de côté change d'onglet : le navigateur ne garde que le défilement vertical et le zoom */
 body { touch-action: pan-y pinch-zoom; overflow-x: clip; }
 .pk-quick, .st-scroll { touch-action: pan-x pan-y; }
+.bt-list.lazy .bt-row { content-visibility: auto; contain-intrinsic-size: auto 57px; }

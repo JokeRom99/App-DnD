@@ -55,8 +55,11 @@ export function renderBestiary(app) {
     const open = st.opened.has(m.id);
     return `<div class="bt-row ${open ? 'open' : ''}" data-id="${m.id}"><button type="button" class="xname" data-b="open" aria-expanded="${open}">${cfg.row(m)}</button>${star(m.id)}${open ? detail(m) : ''}</div>`;
   };
-  const draw = () => {
-    const list = MONSTERS.filter((m) => (!st.tab || (st.tab === 'own' ? m.own : isFav(m.id))) && matches(cfg.text(m), st.query)
+  let filling = 0;
+  /** Affiche la liste. quick : seulement le haut tout de suite, la suite par morceaux, pour que l'onglet s'ouvre sans attendre. */
+  const draw = (quick = false) => {
+    clearTimeout(filling);
+    const list = MONSTERS.filter((m) => (!st.tab || (st.tab === 'own' ? m.own : isFav(m.id))) && (!st.query.trim() || matches(cfg.text(m), st.query))
       && groups.every((g) => g.one || !sel[g.id].length || g.test(m, sel[g.id]))).sort(cfg.sorts[sel.sort[0]]);
     const filters = groups.filter((g) => !g.one).reduce((n, g) => n + sel[g.id].length, 0);
     const inside = ['env', 'pla', 'size', 'leg'].reduce((n, k) => n + sel[k].length, 0); // choix faits dans la partie repliée
@@ -71,9 +74,21 @@ export function renderBestiary(app) {
     const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
     for (const b of main.querySelectorAll('[data-g]')) mark(b, sel[b.dataset.g].includes(b.dataset.v));
     for (const b of main.querySelectorAll('[data-quick]')) mark(b, QUICK[b.dataset.quick][1].every((v) => sel.cr.includes(v)));
-    $('.bt-list').innerHTML = list.map(row).join('') || `<p class="empty">${none}</p>`;
+    const first = quick ? 25 : list.length;
+    $('.bt-list').innerHTML = list.slice(0, first).map(row).join('') || `<p class="empty">${none}</p>`;
+    let i = first;
+    const more = () => {
+      if (!main.isConnected) return;
+      $('.bt-list').insertAdjacentHTML('beforeend', list.slice(i, i + 100).map(row).join(''));
+      i += 100;
+      if (i < list.length) filling = setTimeout(more, 16);
+    };
+    if (i < list.length) filling = setTimeout(more, 180); // après le glissement
   };
-  draw();
+  // en haut de liste, les lignes hors de l'écran ne sont mises en page qu'en approchant ; pour retrouver une place exacte, il les faut toutes
+  $('.bt-list').classList.toggle('lazy', !st.y);
+  main.style.willChange = 'transform'; // page très longue : préparée d'avance, elle suit le doigt sans à-coup
+  draw(!st.y);
   window.scrollTo(0, st.y);
 
   $('[name=q]').addEventListener('input', (e) => { st.query = e.target.value; draw(); });

@@ -106,9 +106,10 @@ const CR = [['0', (c) => c === 0], ['1/8', (c) => c === 0.125], ['1/4', (c) => c
 
 export const CR_TESTS = Object.fromEntries(CR);
 
+const ALPHA = new Intl.Collator('fr'); // bien plus rapide que localeCompare sur toute la liste
 /** Filtres, tris et ligne de liste des monstres, pour le bestiaire et l'écran de choix. */
 export function monsterFilters() {
-  const byName = (a, b) => a.fr.localeCompare(b.fr, 'fr');
+  const byName = (a, b) => ALPHA.compare(a.fr, b.fr);
   return {
     text: (m) => `${m.fr} ${m.en || ''} ${m.alt || ''} ${m.base || ''}`,
     row: (m) => `<span>${esc(m.fr)}${m.own ? ' <em class="own">perso</em>' : m.brief ? ' <em class="own brief">courte</em>' : ''}</span><small>FP ${crText(m.cr)} · ${TYPES[m.type]} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
