@@ -9,10 +9,12 @@ import { fold } from '../picker.js';
 import { screen } from '../nav.js';
 
 const s = (n) => (Math.abs(n) > 1 ? 's' : '');
-const FILTERS = [['', 'Tout'], ['pv', 'Dégâts et soins'], ['cond', 'États'], ['cap', 'Sorts et capacités'], ['down', 'Morts']];
-const GROUP = { dmg: 'pv', heal: 'pv', temp: 'pv', set: 'pv', cond: 'cond', uncond: 'cond', conc: 'cond', unconc: 'cond', cap: 'cap', down: 'down', up: 'down' };
+const FILTERS = [['', 'Tout'], ['dmg', 'Dégâts'], ['heal', 'Soins'], ['cond', 'États'], ['conc', 'Concentration'], ['cap', 'Sorts et capacités'], ['down', 'Morts']];
+// Boutons sous lesquels chaque genre de ligne apparaît ; la couleur d'un bouton est celle de ses lignes (mj.css)
+const GROUP = { dmg: ['dmg'], heal: ['heal'], temp: ['heal'], set: ['dmg', 'heal'], cond: ['cond'], uncond: ['cond'], conc: ['conc'], unconc: ['conc'], cap: ['cap'], down: ['down'], up: ['down', 'heal'] };
 const ICON = { dmg: 'i-blood', heal: 'i-heal', temp: 'i-shield', set: 'i-heal', cond: 'i-flame', uncond: 'i-hourglass', conc: 'i-eye', unconc: 'i-eye', cap: 'i-fire', down: 'i-sword', up: 'i-laurel', note: 'i-quill', add: 'i-wing', del: 'i-wing' };
 let filter = '';
+let who = ''; // participant choisi : identifiant, 'pc' (les joueurs) ou 'foe' (les autres)
 
 /** Qui a donné le coup fatal : l'auteur des derniers dégâts reçus juste avant. */
 function killer(log, i) {
@@ -41,6 +43,12 @@ function phrase(f, i, b, t) {
     case 'del': return `Sortie du combat : ${all(e.us)}`;
     default: return t(e.x || '');
   }
+}
+/** Vrai si la ligne concerne ce participant : auteur, cible, coup fatal… */
+function involves(f, i, w) {
+  const e = f.log[i];
+  const list = [e.u, e.by, ...(e.to || []), ...(e.us || []), e.k === 'down' && killer(f.log, i)].filter(Boolean);
+  return list.some((u) => (w === 'pc' ? f.names?.[u]?.[1] === 'pc' : w === 'foe' ? f.names?.[u]?.[1] !== 'pc' : u === w));
 }
 const heading = (f, e) => `Round ${e.r}${f.names?.[e.t] ? ` · tour de ${f.names[e.t][0]}` : ''}`;
 
@@ -81,22 +89,26 @@ export function renderJournal(app, id) {
     const now = live ? F.fight() : f;
     const log = now.log || [];
     // en combat, le plus récent d'abord ; un combat terminé se lit dans l'ordre
-    const rows = log.map((e, i) => [e, i]).filter(([e]) => !filter || GROUP[e.k] === filter);
+    const people = Object.entries(now.names || {}).sort((a, b) => (b[1][1] === 'pc') - (a[1][1] === 'pc') || a[1][0].localeCompare(b[1][0], 'fr', { numeric: true }));
+    if (!['', 'pc', 'foe'].includes(who) && !now.names?.[who]) who = ''; // choisi dans un autre combat
+    const rows = log.map((e, i) => [e, i]).filter(([e, i]) => (!filter || GROUP[e.k]?.includes(filter)) && (!who || involves(now, i, who)));
     if (live) rows.reverse();
     let head = '';
     main.innerHTML = `
       ${live ? `<div class="jr-add"><button class="primary" data-j="cap">${icon('i-fire')}Sort ou capacité</button><button data-j="note">${icon('i-quill')}Note</button></div>` : `<p class="hint">Terminé le ${new Date(f.endedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} au round ${f.round}${f.xp ? ` · ${f.xp.toLocaleString('fr-FR')} PX` : ''}</p>`}
       ${summary({ ...now, log })}
-      <div class="chips jr-filters" role="group" aria-label="Filtrer le journal">${FILTERS.map(([v, l]) => `<button type="button" class="chip ${v === filter ? 'on' : ''}" data-f="${v}" aria-pressed="${v === filter}">${l}</button>`).join('')}</div>
+      <div class="chips jr-filters" role="group" aria-label="Filtrer le journal">${FILTERS.map(([v, l]) => `<button type="button" class="chip ${v ? `k-${v}` : ''} ${v === filter ? 'on' : ''}" data-f="${v}" aria-pressed="${v === filter}">${l}</button>`).join('')}</div>
+      <label class="field jr-who">Participant <select name="who"><option value="">Tout le monde</option>${[['pc', 'Tous les joueurs'], ['foe', 'Tous les autres'], ...people.map(([u, [n]]) => [u, n])].map(([v, l]) => `<option value="${v}" ${v === who ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <div class="jr">${rows.map(([e, i]) => {
     const h = heading(now, e);
     const title = h === head ? '' : `<h4>${esc(h)}</h4>`;
     head = h;
     return `${title}<button type="button" class="jr-line k-${e.k}" data-i="${i}">${icon(ICON[e.k] || 'i-quill')}<span>${phrase(now, i, (x) => `<b>${esc(x)}</b>`, esc)}</span></button>`;
-  }).join('') || `<p class="empty">${filter ? 'Rien de ce type pour l\'instant.' : 'Rien pour l\'instant : dégâts, soins, états et morts s\'inscrivent ici tout seuls.'}</p>`}</div>
+  }).join('') || `<p class="empty">${filter || who ? 'Rien pour ce choix pour l\'instant.' : 'Rien pour l\'instant : dégâts, soins, états et morts s\'inscrivent ici tout seuls.'}</p>`}</div>
       ${log.length ? '<div class="row two jr-end"><button data-j="copy">Copier le journal</button>' + (live ? '' : '<button class="danger" data-j="del">Supprimer</button>') + '</div>' : ''}`;
   };
   draw();
+  main.addEventListener('change', (ev) => { if (ev.target.name === 'who') { who = ev.target.value; draw(); main.querySelector('[name=who]').focus({ preventScroll: true }); } });
   main.addEventListener('click', async (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
