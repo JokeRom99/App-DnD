@@ -9,7 +9,7 @@ import { pickCaps } from '../caps.js';
 import { rescale } from '../adapt.js';
 import { isMulti, isAttack, compose, counts, simple, subjectOf, multiRows } from '../multi.js';
 import { screen } from '../nav.js';
-import { useMonster } from './bestiary.js';
+import { useMonster, bestiaryBack } from './bestiary.js';
 
 const SAVES = ['For', 'Dex', 'Con', 'Int', 'Sag', 'Cha'];
 const signed = (n) => (n < 0 ? String(n) : `+${n}`);
@@ -28,7 +28,7 @@ export function average(formula) {
 export function renderMonster(app, id) {
   const m = monster(id);
   if (!m) { location.hash = '#/bestiaire'; return; }
-  const main = screen(app, { tab: 'bestiaire', title: m.fr, back: '#/bestiaire' });
+  const main = screen(app, { tab: 'bestiaire', title: m.fr, back: bestiaryBack() });
   main.innerHTML = `<section class="card bestiary">${favButton(id)}${statBlock(m)}</section>
     <button class="primary block" id="use">＋ Ajouter à une rencontre</button>
     ${m.own ? `<a class="button block" href="#/monstre/${id}/modifier">Modifier</a>` : ''}
@@ -44,7 +44,7 @@ export function renderMonster(app, id) {
       if (!await confirmBox('Supprimer', `Supprimer ${m.fr} définitivement ?${used ? ` Il sera aussi retiré de ${used} rencontre${used > 1 ? 's' : ''} préparée${used > 1 ? 's' : ''}.` : ''}`, 'Supprimer', true)) return;
       removeMonster(id);
       refreshMonsters();
-      location.hash = '#/bestiaire';
+      location.hash = bestiaryBack();
     }
   });
 }
@@ -64,7 +64,7 @@ export function renderMonsterEdit(app, mode, id) {
   };
   const draft = drafts.get(key);
   let src = draft || start();
-  const main = screen(app, { tab: 'bestiaire', title: mode === 'modifier' ? `Modifier ${from.fr}` : mode === 'copie' ? `Variante de ${from.fr}` : 'Nouveau monstre', back: id ? `#/monstre/${id}` : '#/bestiaire' });
+  const main = screen(app, { tab: 'bestiaire', title: mode === 'modifier' ? `Modifier ${from.fr}` : mode === 'copie' ? `Variante de ${from.fr}` : 'Nouveau monstre', back: id ? `#/monstre/${id}` : bestiaryBack() });
   const text = (l, n, v, ph = '', max = 200) => `<label class="field">${l} <input name="${n}" value="${esc(v || '')}" placeholder="${esc(ph)}" maxlength="${max}" autocomplete="off"></label>`;
   const num = (l, n, v, extra = '') => `<label>${l}<input type="number" inputmode="numeric" name="${n}" value="${v ?? ''}" ${extra}></label>`;
   const options = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('');

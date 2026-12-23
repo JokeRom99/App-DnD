@@ -10,7 +10,7 @@ import { renderCreature } from './views/creature.js';
 import { renderEncounter } from './views/encounter.js';
 import { renderGroup, renderPlayer, renderPlayerEdit } from './views/group.js';
 import { renderScan } from './views/scan.js';
-import { renderBestiary } from './views/bestiary.js';
+import { renderBestiary, renderResults } from './views/bestiary.js';
 import { renderMonster, renderMonsterEdit } from './views/monster.js';
 import { renderImport } from './views/import.js';
 import { renderRules } from './views/rules.js';
@@ -27,7 +27,7 @@ function route() {
     if (a === 'groupe' && b === 'nouveau') return renderPlayerEdit(app, null);
     if (a === 'groupe' && b) return c === 'modifier' ? renderPlayerEdit(app, b) : renderPlayer(app, b);
     if (a === 'groupe') return renderGroup(app);
-    if (a === 'bestiaire') return renderBestiary(app);
+    if (a === 'bestiaire') return b === 'liste' ? renderResults(app) : renderBestiary(app);
     if (a === 'monstre' && b === 'importer') return renderImport(app, c);
     if (a === 'monstre' && b === 'nouveau') return renderMonsterEdit(app, 'nouveau');
     if (a === 'monstre' && b) return c === 'modifier' || c === 'copie' ? renderMonsterEdit(app, c, b) : renderMonster(app, b);
