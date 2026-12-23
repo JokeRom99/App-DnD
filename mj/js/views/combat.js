@@ -12,6 +12,8 @@ import { playerSheet } from './group.js';
 export function renderCombat(app) {
   if (F.fight()) return renderFight(app);
   const main = screen(app, { tab: 'combat', title: 'Compagnon du MJ', actions: gear });
+  // une rencontre ouverte puis laissée entièrement vide n'est pas gardée
+  for (const x of db().encounters.filter((x) => !x.name.trim() && !x.monsters.length && !x.notes.trim())) removeEncounter(x.id);
   const list = db().encounters;
   main.innerHTML = `<section>
     <h2>Rencontres préparées</h2>
@@ -106,6 +108,7 @@ function renderFight(app) {
   const draw = () => {
     const f = F.fight();
     const cur = F.creature(f.turn);
+    app.querySelector('.topbar h1').textContent = f.name;
     app.querySelector('#sub').innerHTML = `Round <b>${f.round}</b>${cur ? ` · au tour de <b>${esc(cur.name)}</b>` : ''}`;
     app.querySelector('#undo').disabled = !F.canUndo();
     app.querySelector('#next').disabled = !f.list.length;

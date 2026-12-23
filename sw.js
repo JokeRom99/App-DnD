@@ -37,7 +37,7 @@ const FILES = [
   'js/wildshape.js',
   'js/items.js',
   'js/mjcard.js',
-  'js/lib/qrcode.mjs',
+  'js/lib/qrcode.js',
   'js/version.js',
   'data/srd-2014.json',
   'data/srd-2014-fr.json',

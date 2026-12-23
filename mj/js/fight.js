@@ -23,6 +23,7 @@ export const isOut = (c) => c.kind !== 'pc' && c.hp <= 0;
 // Annulation : les derniers états du combat, tant que l'app reste ouverte.
 const past = [];
 export const canUndo = () => past.length > 0;
+export const clearUndo = () => { past.length = 0; };
 /** Applique un changement au combat, l'enregistre, et permet de l'annuler. */
 export function change(fn) {
   past.push(JSON.stringify(fight()));

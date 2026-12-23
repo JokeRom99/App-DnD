@@ -1,6 +1,7 @@
 // Réglages, sauvegarde et sources de l'app MJ.
 import { esc, download, toast, confirmBox } from '../../../js/ui.js';
 import { db, exportAll, readBackup, restoreAll } from '../store.js';
+import { clearUndo } from '../fight.js';
 import { MJ_VERSION } from '../version.js';
 import { screen } from '../nav.js';
 
@@ -34,6 +35,7 @@ export function renderAbout(app) {
     try { d = readBackup(await f.text()); } catch { toast('Ce fichier n\'est pas une sauvegarde de l\'app MJ'); return; }
     if (await confirmBox('Restaurer', `Remplacer toutes les données actuelles par cette sauvegarde (${d.players.length} joueur(s), ${d.encounters.length} rencontre(s)) ?`, 'Remplacer', true)) {
       restoreAll(d);
+      clearUndo();
       toast('Sauvegarde restaurée');
       renderAbout(app);
     }

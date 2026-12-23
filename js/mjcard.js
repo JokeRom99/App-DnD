@@ -54,7 +54,7 @@ export function decodeCard(text) {
 
 /** Fenêtre avec le QR code du personnage, à faire scanner par l'app MJ. */
 export async function showToGM(ch) {
-  const { qrcode } = await import('./lib/qrcode.mjs');
+  const { qrcode } = await import('./lib/qrcode.js');
   const qr = qrcode(0, 'L');
   qr.addData(encodeCard(summary(ch)), 'Byte');
   qr.make();
