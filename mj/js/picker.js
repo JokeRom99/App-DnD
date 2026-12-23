@@ -32,7 +32,7 @@ export function pickMonsters({ here = [], hereLabel = 'Dans ce combat' } = {}) {
       <input type="search" name="q" placeholder="Rechercher un monstre…" aria-label="Rechercher un monstre" autocomplete="off" enterkeyhint="search">
       <button type="button" class="icon-btn" data-p="panel" aria-label="Tous les filtres et le tri" aria-expanded="false">⚙︎</button></header>
     <div class="pk-quick" role="group" aria-label="Filtres rapides">
-      ${QUICK.map(([l], i) => `<button type="button" class="chip" data-quick="${i}">${l}</button>`).join('')}<i></i>
+      ${db().custom.length ? '<button type="button" class="chip" data-g="leg" data-v="own">Mes monstres</button>' : ''}${QUICK.map(([l], i) => `<button type="button" class="chip" data-quick="${i}">${l}</button>`).join('')}<i></i>
       ${types.map((o) => `<button type="button" class="chip" data-g="type" data-v="${o.v}">${esc(o.label)}</button>`).join('')}</div>
     <div class="pk-scroll"><div class="pk-panel" hidden>
       ${cfg.groups.map((g) => `<h4>${esc(g.label)}</h4><div class="chips">${g.options.map((o) => `<button type="button" class="chip" data-g="${g.id}" data-v="${esc(o.v)}">${esc(o.label)}</button>`).join('')}</div>`).join('')}

@@ -1,8 +1,8 @@
-// Sauvegarde locale (sur l'appareil) des données du MJ : groupe, rencontres préparées, combat en cours.
+// Sauvegarde locale (sur l'appareil) des données du MJ : groupe, rencontres préparées, monstres personnalisés, combat en cours.
 import { newId } from '../../js/store.js';
 
 const KEY = 'dndmj.v1';
-const empty = () => ({ players: [], encounters: [], fight: null, favs: [], recent: [] });
+const empty = () => ({ players: [], encounters: [], fight: null, favs: [], recent: [], custom: [] });
 let data = null;
 
 export function db() {
@@ -51,6 +51,34 @@ export function addRecent(ids) {
   save();
 }
 
+/** Ajoute ou remplace un monstre personnalisé. */
+export function saveMonster(m) {
+  const i = db().custom.findIndex((x) => x.id === m.id);
+  if (i >= 0) db().custom[i] = m; else db().custom.push(m);
+  save();
+}
+/** Supprime un monstre personnalisé, et le retire des rencontres, favoris et récents. */
+export function removeMonster(id) {
+  const d = db();
+  d.custom = d.custom.filter((m) => m.id !== id);
+  for (const e of d.encounters) e.monsters = e.monsters.filter((x) => x.id !== id);
+  d.favs = d.favs.filter((x) => x !== id);
+  d.recent = d.recent.filter((x) => x !== id);
+  save();
+}
+
+// Saisies en cours (monstre pas encore enregistré), gardées à part : elles ne vont pas dans la sauvegarde.
+const DRAFTS = 'dndmj.drafts';
+const readDrafts = () => { try { return JSON.parse(localStorage.getItem(DRAFTS)) || {}; } catch { return {}; } };
+export const drafts = {
+  get: (key) => readDrafts()[key] || null,
+  set(key, value) {
+    const all = readDrafts();
+    if (value) all[key] = value; else delete all[key];
+    try { localStorage.setItem(DRAFTS, JSON.stringify(all)); } catch { /* stockage plein : pas de brouillon */ }
+  },
+};
+
 export function exportAll() {
   return JSON.stringify({ app: 'dnd-mj', version: 1, exportedAt: new Date().toISOString(), data: db() }, null, 2);
 }
@@ -59,7 +87,9 @@ export function exportAll() {
 export function readBackup(text) {
   const f = JSON.parse(text);
   if (f?.app !== 'dnd-mj' || !Array.isArray(f.data?.players) || !Array.isArray(f.data?.encounters)) throw new Error('Fichier non reconnu');
-  return { ...empty(), ...f.data };
+  const d = { ...empty(), ...f.data };
+  if (!Array.isArray(d.custom)) d.custom = [];
+  return d;
 }
 export function restoreAll(d) { data = d; save(); }
 

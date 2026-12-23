@@ -147,3 +147,15 @@ dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 .init-miss { margin: 0 0 .6rem; border: 1px dashed #e0662c; color: #ffb27a; }
 .roll-q { margin: .6rem 0 .4rem; }
 #m-inits { margin: .3rem 0 .6rem; }
+
+/* Monstres personnalisés */
+.own { display: inline-block; padding: 0 .4rem; border: 1px solid #7cc4f0; border-radius: 99px; color: #7cc4f0; font: normal .7rem/1.4 'Alegreya', serif; vertical-align: middle; }
+.new-mon { margin-bottom: .8rem; }
+.mon-form .row.two > * { min-width: 0; }
+.mon-form .link { font-size: .95rem; text-decoration: underline; }
+.cap { padding: .6rem 0; border-top: 1px solid var(--line); }
+.cap:first-child { border-top: 0; }
+.cap-top { display: flex; gap: .4rem; margin-bottom: .4rem; }
+.cap-n { flex: 1; min-width: 0; font-weight: 700; }
+.cap-top button { flex: 0 0 48px; padding: 0; }
+.caps + button { margin-top: .4rem; }

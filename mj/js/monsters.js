@@ -1,21 +1,36 @@
 // Bestiaire : chargement, fiche complète d'un monstre et réglages de la liste filtrable.
 import { dataUrl } from '../../js/data.js';
 import { esc, signed } from '../../js/ui.js';
-import { isFav } from './store.js';
+import { db, isFav } from './store.js';
 import { crText } from '../../js/rules.js';
 
 export let MONSTERS = [];
+let srd = [];
 let byId = {};
 export async function loadMonsters() {
-  MONSTERS = (await (await fetch(dataUrl('monsters.json'))).json()).monsters;
+  srd = (await (await fetch(dataUrl('monsters.json'))).json()).monsters;
+  refreshMonsters();
+}
+/** Réunit les monstres du SRD et ceux du MJ. À appeler après chaque changement de ces derniers. */
+export function refreshMonsters() {
+  MONSTERS = [...srd, ...db().custom.filter(readable)];
   byId = Object.fromEntries(MONSTERS.map((m) => [m.id, m]));
 }
+/** Une sauvegarde abîmée ou modifiée à la main ne doit pas bloquer tout le bestiaire. */
+const readable = (m) => /^perso-\w+$/.test(m?.id) && typeof m.fr === 'string' && typeof m.kind === 'string' && TYPES[m.type] && SIZES.some(([s]) => s === m.size)
+  && [m.cr, m.xp, m.prof, m.ac, m.hp].every(Number.isFinite) && Array.isArray(m.ab) && m.ab.length === 6 && m.ab.every(Number.isFinite);
 export const monster = (id) => byId[id] || null;
 
 export const ABBR = ['FOR', 'DEX', 'CON', 'INT', 'SAG', 'CHA'];
-const SIZES = [['TP', 'Très petite'], ['P', 'Petite'], ['M', 'Moyenne'], ['G', 'Grande'], ['TG', 'Très grande'], ['Gig', 'Gigantesque']];
-const TYPES = { aberration: 'Aberration', beast: 'Bête', celestial: 'Céleste', construct: 'Créature artificielle', dragon: 'Dragon', elemental: 'Élémentaire',
+export const SIZES = [['TP', 'Très petite'], ['P', 'Petite'], ['M', 'Moyenne'], ['G', 'Grande'], ['TG', 'Très grande'], ['Gig', 'Gigantesque']];
+export const TYPES = { aberration: 'Aberration', beast: 'Bête', celestial: 'Céleste', construct: 'Créature artificielle', dragon: 'Dragon', elemental: 'Élémentaire',
   fey: 'Fée', fiend: 'Fiélon', giant: 'Géant', humanoid: 'Humanoïde', undead: 'Mort-vivant', monstrosity: 'Monstruosité', swarm: 'Nuée', plant: 'Plante', ooze: 'Vase' };
+// FP possibles et PX correspondants (table du SRD)
+const XP = { 0: 10, 0.125: 25, 0.25: 50, 0.5: 100, 1: 200, 2: 450, 3: 700, 4: 1100, 5: 1800, 6: 2300, 7: 2900, 8: 3900, 9: 5000, 10: 5900, 11: 7200, 12: 8400, 13: 10000, 14: 11500, 15: 13000,
+  16: 15000, 17: 18000, 18: 20000, 19: 22000, 20: 25000, 21: 33000, 22: 41000, 23: 50000, 24: 62000, 25: 75000, 26: 90000, 27: 105000, 28: 120000, 29: 135000, 30: 155000 };
+export const CRS = Object.keys(XP).map(Number).sort((a, b) => a - b);
+export const xpOf = (cr) => XP[cr] ?? 0;
+export const profOf = (cr) => Math.max(2, Math.ceil(cr / 4) + 1);
 const mod = (s) => Math.floor((s - 10) / 2);
 const num = (n) => Number(n).toLocaleString('fr-FR');
 
@@ -40,10 +55,10 @@ export function statBlock(m) {
   const line = (t, v) => (v ? `<dt>${t}</dt><dd>${v}</dd>` : '');
   const text = (t, v) => line(t, v && esc(v));
   return `<div class="stat-block">
-    <p class="hint"><i>${esc(m.kind)}</i> · ${esc(m.en)}</p>
+    <p class="hint"><i>${esc(m.kind)}</i> · ${m.own ? `créé par toi${m.base ? `, d'après ${esc(m.base)}` : ''}` : esc(m.en)}</p>
     <dl class="meta">
       ${line('CA', `<b>${m.ac}</b>${m.acn ? ` ${esc(m.acn.includes('(') ? m.acn : `(${m.acn})`)}` : ''}`)}
-      ${line('PV', `<b>${m.hp}</b> (${esc(m.hd.replace(/([+-])/g, ' $1 '))})`)}
+      ${line('PV', `<b>${m.hp}</b>${m.hd ? ` (${esc(m.hd.replace(/([+-])/g, ' $1 '))})` : ''}`)}
       ${text('Vitesse', m.sp)}
       ${line('FP', `<b>${crText(m.cr)}</b> (${num(m.xp)} PX) · maîtrise ${signed(m.prof)}`)}
     </dl>
@@ -75,8 +90,8 @@ export function monsterFilters(extra) {
   const byName = (a, b) => a.fr.localeCompare(b.fr, 'fr');
   return {
     key: 'mj-monsters', items: MONSTERS, noun: ['monstre', 'monstres'], placeholder: 'Rechercher un monstre (français ou anglais)…',
-    text: (m) => `${m.fr} ${m.en} ${m.alt || ''}`,
-    row: (m) => `<span>${esc(m.fr)}</span><small>FP ${crText(m.cr)} · ${TYPES[m.type]} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
+    text: (m) => `${m.fr} ${m.en || ''} ${m.alt || ''} ${m.base || ''}`,
+    row: (m) => `<span>${esc(m.fr)}${m.own ? ' <em class="own">perso</em>' : ''}</span><small>FP ${crText(m.cr)} · ${TYPES[m.type]} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
     detail: statBlock,
     sorts: { name: byName, cr: (a, b) => a.cr - b.cr || byName(a, b), crd: (a, b) => b.cr - a.cr || byName(a, b) },
     defaults: { sort: ['name'] },
@@ -85,7 +100,7 @@ export function monsterFilters(extra) {
       { id: 'cr', label: 'Facteur de puissance (FP)', test: (m, v) => CR.some(([k, ok]) => v.includes(k) && ok(m.cr)), options: CR.map(([k]) => ({ v: k, label: k, short: `FP ${k}` })) },
       { id: 'type', label: 'Type', test: (m, v) => v.includes(m.type), options: Object.entries(TYPES).map(([v, label]) => ({ v, label })) },
       { id: 'size', label: 'Taille', test: (m, v) => v.includes(m.size), options: SIZES.map(([v, label]) => ({ v, label })) },
-      { id: 'leg', label: 'Particularités', test: (m, v) => v.every((x) => (x === 'leg' ? m.leg : x === 'fav' ? isFav(m.id) : /\bvol\b/.test(m.sp))), options: [{ v: 'fav', label: '★ Favoris' }, { v: 'leg', label: 'Actions légendaires' }, { v: 'fly', label: 'Vole' }] },
+      { id: 'leg', label: 'Particularités', test: (m, v) => v.every((x) => (x === 'leg' ? m.leg : x === 'fav' ? isFav(m.id) : x === 'own' ? m.own : /\bvol\b/.test(m.sp))), options: [...(MONSTERS.some((m) => m.own) ? [{ v: 'own', label: 'Mes monstres' }] : []), { v: 'fav', label: '★ Favoris' }, { v: 'leg', label: 'Actions légendaires' }, { v: 'fly', label: 'Vole' }] },
     ],
     ...extra,
   };

@@ -67,7 +67,7 @@ export function fromMonster(id, n, opts = {}, list = []) {
   if (same.length === 1 && same[0].name === m.fr) same[0].name = `${m.fr} 1`;
   const last = Math.max(0, ...same.map((c) => Number(c.name.match(/ (\d+)$/)?.[1]) || 0));
   return Array.from({ length: n }, (_, i) => {
-    const hp = opts.rollHp ? Math.max(1, roll(m.hd)) : m.hp;
+    const hp = opts.rollHp && m.hd ? Math.max(1, roll(m.hd)) : m.hp;
     return { uid: newId(), kind: 'm', ref: id, name: n + same.length > 1 ? `${m.fr} ${last + i + 1}` : m.fr,
       init: init(i), dex: m.ab[1], ac: m.ac, hp, max: hp, temp: 0, conds: [], conc: false, note: '' };
   });

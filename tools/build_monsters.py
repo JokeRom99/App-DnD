@@ -16,6 +16,8 @@ HEAD = {'sp': 'Vitesse', 'sv': 'Jets de sauvegarde', 'sk': 'Compétences', 'vul'
 
 def main(pdf, src):
     ref = {x['index']: x for x in json.load(open(src, encoding='utf-8'))}
+    with open(os.path.join(HERE, '..', 'data', 'srd-2014.json'), encoding='utf-8') as f:
+        conds = {c['fr'].lower(): c['id'] for c in json.load(f)['conditions']}
     out = {}
     for x in parse(pdf):
         idx, alt = MONSTERS[x['name']]
@@ -33,7 +35,8 @@ def main(pdf, src):
              'type': 'swarm' if r['type'].startswith('swarm') else r['type'], 'size': re.search(r'de taille (\w+)', x['kind'])[1],
              'kind': x['kind'][0].upper() + x['kind'][1:], 'ac': int(ac[1]), 'acn': re.sub(r'^\((.*)\)$', r'\1', ac[2]),
              'hp': int(hp[1]), 'hd': hp[2].replace(' ', '').replace('−', '-').replace('–', '-'), 'ab': ab,
-             **{k: h.get(v, '') for k, v in HEAD.items()}, 'ci': [c['index'] for c in r['condition_immunities']],
+             **{k: h.get(v, '') for k, v in HEAD.items()}, # les états viennent du texte officiel : 5e-bits confond « deafened » et « blinded »
+             'ci': sorted(conds[t.strip()] for t in h.get(HEAD['cit'], '').split(',') if t.strip()),
              **{k: x[k] for k in ('tr', 'act', 'rea', 'leg', 'var')}, 'info': x['info']}
         if eid in out and out[eid] != {k: v for k, v in e.items() if v not in ('', [])}: print('Doublon différent :', x['name'])
         out[eid] = {k: v for k, v in e.items() if v not in ('', [])}

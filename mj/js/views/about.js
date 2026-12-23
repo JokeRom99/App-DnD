@@ -1,6 +1,7 @@
 // Réglages, sauvegarde et sources de l'app MJ.
 import { esc, download, toast, confirmBox } from '../../../js/ui.js';
 import { db, exportAll, readBackup, restoreAll } from '../store.js';
+import { refreshMonsters } from '../monsters.js';
 import { clearUndo } from '../fight.js';
 import { MJ_VERSION } from '../version.js';
 import { screen } from '../nav.js';
@@ -11,7 +12,7 @@ export function renderAbout(app) {
   const ext = (href, t) => `<a href="${href}" target="_blank" rel="noopener">${t}</a>`;
   main.innerHTML = `
     <section class="card"><h3>Sauvegarde</h3>
-      <p>Tes données sont rangées sur cet appareil : ${n.players.length} joueur${n.players.length > 1 ? 's' : ''}, ${n.encounters.length} rencontre${n.encounters.length > 1 ? 's' : ''}${n.fight ? ', un combat en cours' : ''}. Garde une copie ailleurs de temps en temps.</p>
+      <p>Tes données sont rangées sur cet appareil : ${n.players.length} joueur${n.players.length > 1 ? 's' : ''}, ${n.encounters.length} rencontre${n.encounters.length > 1 ? 's' : ''}, ${n.custom.length} monstre${n.custom.length > 1 ? 's' : ''} personnalisé${n.custom.length > 1 ? 's' : ''}${n.fight ? ', un combat en cours' : ''}. Garde une copie ailleurs de temps en temps.</p>
       <button class="primary block" id="out">Sauvegarder dans un fichier</button>
       <label class="button block">Restaurer depuis un fichier<input type="file" id="in" accept=".json,.txt,application/json,text/plain" hidden></label></section>
     <section class="card"><h3>Installer l'application</h3>
@@ -33,9 +34,10 @@ export function renderAbout(app) {
     if (!f) return;
     let d;
     try { d = readBackup(await f.text()); } catch { toast('Ce fichier n\'est pas une sauvegarde de l\'app MJ'); return; }
-    if (await confirmBox('Restaurer', `Remplacer toutes les données actuelles par cette sauvegarde (${d.players.length} joueur(s), ${d.encounters.length} rencontre(s)) ?`, 'Remplacer', true)) {
+    if (await confirmBox('Restaurer', `Remplacer toutes les données actuelles par cette sauvegarde (${d.players.length} joueur(s), ${d.encounters.length} rencontre(s), ${d.custom.length} monstre(s) personnalisé(s)) ?`, 'Remplacer', true)) {
       restoreAll(d);
       clearUndo();
+      refreshMonsters();
       toast('Sauvegarde restaurée');
       renderAbout(app);
     }

@@ -1,4 +1,4 @@
-// Onglet Bestiaire : tous les monstres du SRD, avec recherche et filtres.
+// Onglet Bestiaire : tous les monstres (SRD et personnalisés), avec recherche et filtres.
 import { mountFilters } from '../../../js/filters.js';
 import { esc, modal, toast } from '../../../js/ui.js';
 import { db, saveEncounter, newId, toggleFav, addRecent } from '../store.js';
@@ -10,18 +10,19 @@ import { addMonster } from './encounter.js';
 
 export function renderBestiary(app) {
   const main = screen(app, { tab: 'bestiaire', title: 'Bestiaire', actions: gear });
-  main.innerHTML = '<section class="card bestiary"></section>';
-  const host = main.firstElementChild;
-  mountFilters(host, monsterFilters({ readOnly: true, detail: (m) => `${favButton(m.id)}${statBlock(m)}<button type="button" class="block" data-use="${m.id}">＋ Ajouter à une rencontre</button>` }));
+  main.innerHTML = '<a class="button block new-mon" href="#/monstre/nouveau">＋ Créer un monstre</a><section class="card bestiary"></section>';
+  const host = main.lastElementChild;
+  mountFilters(host, monsterFilters({ readOnly: true, detail: (m) => `${favButton(m.id)}${statBlock(m)}<button type="button" class="block" data-use="${m.id}">＋ Ajouter à une rencontre</button>
+    ${m.own ? `<a class="button block" href="#/monstre/${m.id}">Modifier ou supprimer</a>` : ''}<a class="button block" href="#/monstre/${m.id}/copie">Créer une variante</a>` }));
   host.addEventListener('click', (e) => {
     const f = e.target.closest('[data-fav]');
     if (f) { toggleFav(f.dataset.fav); f.outerHTML = favButton(f.dataset.fav); return; }
     const b = e.target.closest('[data-use]');
-    if (b) use(b.dataset.use);
+    if (b) useMonster(b.dataset.use);
   });
 }
 
-async function use(id) {
+export async function useMonster(id) {
   const m = monster(id);
   const live = F.fight();
   const r = await modal({
