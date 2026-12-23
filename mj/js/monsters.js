@@ -85,6 +85,8 @@ export function conSaveOf(m) {
 const CR = [['0', (c) => c === 0], ['1/8', (c) => c === 0.125], ['1/4', (c) => c === 0.25], ['1/2', (c) => c === 0.5],
   ...[1, 2, 3, 4, 5].map((n) => [String(n), (c) => c === n]), ['6 à 10', (c) => c >= 6 && c <= 10], ['11 à 16', (c) => c >= 11 && c <= 16], ['17 et +', (c) => c >= 17]];
 
+export const CR_TESTS = Object.fromEntries(CR);
+
 /** Réglages de mountFilters (js/filters.js) pour les monstres. */
 export function monsterFilters(extra) {
   const byName = (a, b) => a.fr.localeCompare(b.fr, 'fr');

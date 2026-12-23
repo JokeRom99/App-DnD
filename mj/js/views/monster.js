@@ -5,6 +5,7 @@ import { crText } from '../../../js/rules.js';
 import { db, newId, saveMonster, removeMonster, drafts, toggleFav } from '../store.js';
 import * as F from '../fight.js';
 import { ABBR, SIZES, TYPES, CRS, xpOf, profOf, monster, refreshMonsters, statBlock, favButton } from '../monsters.js';
+import { pickCaps } from '../caps.js';
 import { screen } from '../nav.js';
 import { useMonster } from './bestiary.js';
 
@@ -88,7 +89,8 @@ export function renderMonsterEdit(app, mode, id) {
           <label>Dés de vie<input name="hd" value="${esc(m.hd || '')}" placeholder="2d8+2" pattern="\\s*\\d+\\s*[dD]\\s*\\d+\\s*([+−\\-]\\s*\\d+)?\\s*" title="Par exemple 2d8+2" maxlength="14"></label></div>
         <p class="hint" id="hd-info"></p>
         ${text('Armure', 'acn', m.acn, 'Ex. : cuir, bouclier')}${text('Vitesse', 'sp', m.sp, 'Ex. : 9 m, vol 18 m')}
-        <h4>Caractéristiques</h4><div class="base-grid">${ABBR.map((a, i) => num(a, `ab${i}`, m.ab[i], 'required min="1" max="30"')).join('')}</div></section>
+        <h4>Caractéristiques</h4><div class="base-grid">${ABBR.map((a, i) => num(a, `ab${i}`, m.ab[i], 'required min="1" max="30"')).join('')}</div>
+        <p class="hint">Remplis-les, ainsi que le FP, avant de choisir des capacités : les bonus et les DD en dépendent.</p></section>
       <section class="card"><details class="rule"><summary>Défenses, sens et compétences</summary>
         <h4>Jets de sauvegarde</h4><p class="hint">Seulement ceux qu'il maîtrise. Une case vide utilise le bonus de la caractéristique.</p>
         <div class="base-grid">${ABBR.map((a, i) => num(a, `sv${i}`, saveOf(m, i))).join('')}</div>
@@ -98,8 +100,9 @@ export function renderMonsterEdit(app, mode, id) {
         <div class="chips">${DB.conditions.map((x) => `<label class="chip"><input type="checkbox" name="ci" value="${x.id}" ${m.ci?.includes(x.id) ? 'checked' : ''}>${esc(nm(x))}</label>`).join('')}</div></details></section>
       ${LISTS.filter(([k, , add]) => add || m[k]?.length).map(([k, title, add]) => `<section class="card"><h3>${title}</h3>
         <div class="caps" data-caps="${k}">${(m[k] || []).map((x) => item(k, x)).join('')}</div>
-        ${k === 'act' ? '<button type="button" class="block" data-e="attack">＋ Ajouter une attaque</button>' : ''}
-        ${add ? `<button type="button" class="block" data-e="add" data-k="${k}">＋ Ajouter ${add}</button>` : ''}</section>`).join('')}
+        ${add ? `<button type="button" class="block cap-from" data-e="pick" data-k="${k}">Choisir parmi les monstres existants</button>` : ''}
+        ${k === 'act' ? '<button type="button" class="block" data-e="attack">＋ Créer une attaque</button>' : ''}
+        ${add ? `<button type="button" class="block" data-e="add" data-k="${k}">＋ Écrire ${add}</button>` : ''}</section>`).join('')}
       <label class="field">Notes <textarea name="info" rows="3" placeholder="Tactique, histoire, butin…">${esc(m.info || '')}</textarea></label>
       <button class="primary block">Enregistrer</button></form>`;
     hints();
@@ -173,6 +176,15 @@ export function renderMonsterEdit(app, mode, id) {
       const n = d.querySelector('.cap-n').value.trim();
       if ((n || d.querySelector('.cap-d').value.trim()) && !await confirmBox('Retirer', `Retirer ${n ? `« ${n} »` : 'cette capacité'} ?`, 'Retirer', true)) return;
       d.remove();
+    }
+    if (b.dataset.e === 'pick') {
+      const { k } = b.dataset;
+      const have = [...main.querySelectorAll(`[data-list="${k}"] .cap-n`)].map((x) => x.value.trim());
+      const caps = await pickCaps({ list: k, title: LISTS.find(([x]) => x === k)[1], to: collect(), have });
+      if (!caps) return;
+      const added = caps.map((x) => append(k, x));
+      added[0].scrollIntoView({ block: 'center' });
+      toast(`${caps.length} ajout${caps.length > 1 ? 's' : ''} : relis le texte, il reste modifiable`);
     }
     if (b.dataset.e === 'attack') {
       const a = await attackDialog(collect());

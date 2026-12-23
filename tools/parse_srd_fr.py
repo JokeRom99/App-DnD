@@ -119,6 +119,11 @@ def parse(path):
                                       "dégâts perforants. L'éclaireur, chasseur et traqueur chevronné, loue ")
         head, sep, info = re.split(NPC, last[1], maxsplit=1)
         last[1], x['info'] = head + sep, info
+    # Même chose pour certaines bêtes et créatures diverses
+    for x in mons:
+        last = (x['rea'] or x['act'] or x['tr'])[-1]
+        cut = re.split(BEASTS, last[1], maxsplit=1)
+        if len(cut) > 1: last[1], x['info'] = cut
     fix = lambda t: t.replace('enseigne-ments', 'enseignements').replace('grogne-ments', 'grognements')
     for x in mons:
         x['info'] = fix(x.get('info', ''))
@@ -129,6 +134,14 @@ def parse(path):
 # Fin du texte de règles de la dernière action d'un PNJ
 NPC = (r"(dégâts \w+\.|arme de corps à corps\.|attaque de corps à corps\.|en cas de réussite\.|crosse des druides\.)\s"
        r"(?=(?:Les|Le|L'|On|Il faut|Experts|Issus|Dirigeants|La catégorie)\b)")
+
+# Début de la présentation d'une bête, à la suite de sa dernière capacité
+BEASTS = r'\s(?=(?:' + '|'.join((
+    "L'aigle géant est une", "L'araignée de phase a la faculté", 'Pour attraper sa proie', "Plus petite qu'une araignée", 'Un arbre éveillé est', 'Un arbuste éveillé est',
+    'Une autrache est', 'Le majestueux cervidé', 'Le chien du trépas est', 'Le chien esquiveur tient', 'Les chouettes géantes, qui', 'Le faucon de sang, qui',
+    'La grenouille ne dispose', 'Comme ses cousins', 'On peut dresser un lézard', 'Le loup arctique, bête', 'Le mammouth, pachyderme', 'Les molosses sont',
+    'Le piranha est', 'Plus petit que le requin', 'Le requin géant, qui', "Plus petit qu'un requin", 'Le scarabée de feu géant est', 'Le serpent volant est',
+    'Le vautour géant est', 'Le worg est')) + '))'
 
 
 if __name__ == '__main__':

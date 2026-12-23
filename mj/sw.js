@@ -1,7 +1,7 @@
 // Service worker de l'app MJ : met l'application en cache pour qu'elle fonctionne sans connexion.
 // Change VERSION (et MJ_VERSION dans mj/js/version.js) à chaque mise à jour de l'app MJ
 // OU d'un fichier commun (../js, ../css, ../data) : les deux applis ont chacune leur copie.
-const VERSION = 'v1.3.0';
+const VERSION = 'v1.4.0';
 const CACHE = `dnd-mj-${VERSION}`;
 const FILES = [
   './',
@@ -16,6 +16,8 @@ const FILES = [
   'js/reference.js',
   'js/nav.js',
   'js/picker.js',
+  'js/caps.js',
+  'js/adapt.js',
   'js/lib/jsQR.js',
   'js/views/combat.js',
   'js/views/creature.js',

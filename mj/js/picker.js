@@ -4,10 +4,10 @@ import { db, isFav, toggleFav, addRecent } from './store.js';
 import { MONSTERS, monster, monsterFilters, statBlock, favButton } from './monsters.js';
 
 const MAX = 50;
-const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // Tranches de FP : chacune allume plusieurs boutons du filtre détaillé
-const QUICK = [['FP 0 à 1', ['0', '1/8', '1/4', '1/2', '1']], ['FP 2 à 4', ['2', '3', '4']], ['FP 5 à 10', ['5', '6 à 10']], ['FP 11 et +', ['11 à 16', '17 et +']]];
-const QUICK_TYPES = ['humanoid', 'undead', 'beast', 'monstrosity', 'fiend', 'dragon', 'giant'];
+export const QUICK = [['FP 0 à 1', ['0', '1/8', '1/4', '1/2', '1']], ['FP 2 à 4', ['2', '3', '4']], ['FP 5 à 10', ['5', '6 à 10']], ['FP 11 et +', ['11 à 16', '17 et +']]];
+export const QUICK_TYPES = ['humanoid', 'undead', 'beast', 'monstrosity', 'fiend', 'dragon', 'giant'];
 
 /**
  * Ouvre l'écran de choix. here : identifiants déjà présents (dans le combat ou la rencontre), hereLabel : titre de ce groupe.
