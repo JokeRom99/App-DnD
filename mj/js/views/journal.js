@@ -1,4 +1,4 @@
-// Journal du combat : ce qui s'est passé, le bilan de chacun, et la saisie des sorts et capacités.
+// Journal du combat : ce qui s'est passé, et la saisie des sorts et capacités.
 import { DB, nm } from '../../../js/data.js';
 import { icon } from '../../../js/art.js';
 import { esc, toast, modal, confirmBox } from '../../../js/ui.js';
@@ -7,7 +7,7 @@ import * as F from '../fight.js';
 import { monster } from '../monsters.js';
 import { fold } from '../picker.js';
 import { screen } from '../nav.js';
-import { zoneDialog } from './zone.js';
+import { zoneDialog, typeWords, typeOptions } from './zone.js';
 
 const s = (n) => (Math.abs(n) > 1 ? 's' : '');
 const FILTERS = [['', 'Tout'], ['dmg', 'Dégâts'], ['heal', 'Soins'], ['cond', 'États'], ['conc', 'Concentration'], ['cap', 'Sorts et capacités'], ['down', 'Morts']];
@@ -18,7 +18,7 @@ let filter = '';
 let who = ''; // participant choisi : identifiant, 'pc' (les joueurs) ou 'foe' (les autres)
 
 /** Qui a donné le coup fatal : l'auteur des derniers dégâts reçus juste avant. */
-function killer(log, i) {
+export function killer(log, i) {
   for (let j = i - 1; j >= 0 && log[j].r === log[i].r && log[j].t === log[i].t; j--) if (log[j].k === 'dmg' && log[j].u === log[i].u) return log[j].by || null;
   return null;
 }
@@ -30,8 +30,9 @@ function phrase(f, i, b, t) {
   const all = (l) => (l || []).map(who).join(', ');
   switch (e.k) {
     case 'dmg': {
-      const n = `${e.n || 'aucun'} dégât${s(e.n)}`;
+      const n = `${e.n || 'aucun'} dégât${s(e.n)}${typeWords(e.ty, e.n)}`;
       const more = [e.why && t(e.why), e.real != null && `il restait ${e.real} PV`].filter(Boolean).join(', ');
+      if (e.by && e.by === e.u) return `${who(e.u)} ${e.n ? "s'inflige" : "ne s'inflige"} ${n}${more ? ` (${more})` : ''}`;
       return `${e.by ? `${who(e.by)} ${e.n ? 'inflige' : "n'inflige"} ${n} à ${who(e.u)}` : `${who(e.u)} ${e.n ? 'subit' : 'ne subit'} ${n}`}${more ? ` (${more})` : ''}`;
     }
     case 'heal': return `${who(e.u)} récupère ${e.n} PV${e.by && e.by !== e.u ? ` grâce à ${who(e.by)}` : ''}`;
@@ -42,7 +43,7 @@ function phrase(f, i, b, t) {
     case 'conc': return `${who(e.u)} se concentre sur un sort`;
     case 'unconc': return `${who(e.u)} : fin de la concentration`;
     case 'cap': return `${who(e.u)} ${e.spell ? 'lance' : 'utilise'} ${t(e.x)}${e.to?.length ? ` sur ${all(e.to)}` : ''}`;
-    case 'down': { const k = killer(f.log, i); return f.names?.[e.u]?.[1] === 'pc' ? `${who(e.u)} tombe à 0 PV${k ? ` (${who(k)})` : ''}` : `${who(e.u)} meurt${k ? `, coup fatal de ${who(k)}` : ''}`; }
+    case 'down': { let k = killer(f.log, i); if (k === e.u) k = null; return f.names?.[e.u]?.[1] === 'pc' ? `${who(e.u)} tombe à 0 PV${k ? ` (${who(k)})` : ''}` : `${who(e.u)} meurt${k ? `, coup fatal de ${who(k)}` : ''}`; }
     case 'up': return `${who(e.u)} se relève`;
     case 'add': return `Arrivée : ${all(e.us)}`;
     case 'del': return `Sortie du combat : ${all(e.us)}`;
@@ -63,27 +64,6 @@ function plainText(f) {
   return [f.name, ...f.log.map((e, i) => { const h = heading(f, e); const line = `- ${phrase(f, i, id, id)}`; if (h === head) return line; head = h; return `\n${h}\n${line}`; })].join('\n');
 }
 
-/** Bilan par créature : dégâts causés et subis (PV réellement perdus), soins reçus, mises à terre, capacités utilisées. */
-export function totals(f) {
-  const T = {};
-  const of = (u) => (T[u] ??= { done: 0, taken: 0, heal: 0, kills: 0, used: {} });
-  f.log.forEach((e, i) => {
-    if (e.k === 'dmg') { const n = e.real ?? e.n; of(e.u).taken += n; if (e.by) of(e.by).done += n; }
-    if (e.k === 'heal') of(e.u).heal += e.n;
-    if (e.k === 'down') { const k = killer(f.log, i); if (k) of(k).kills += 1; }
-    if (e.k === 'cap') of(e.u).used[e.x] = (of(e.u).used[e.x] || 0) + 1;
-  });
-  return Object.entries(T).sort((a, b) => b[1].done - a[1].done || b[1].taken - a[1].taken);
-}
-function summary(f) {
-  const list = totals(f);
-  if (!list.length) return '';
-  return `<details class="card jr-sum"><summary>Bilan de chacun</summary><table><thead><tr><th>Nom</th><th>Causés</th><th>Subis</th><th>Soins reçus</th></tr></thead><tbody>
-    ${list.map(([u, x]) => { const used = Object.entries(x.used).map(([n, c]) => `${esc(n)}${c > 1 ? ` ×${c}` : ''}`).join(', ');
-    return `<tr><th>${esc(f.names?.[u]?.[0] || '?')}${x.kills ? ` <small>${x.kills} à terre</small>` : ''}</th><td>${x.done || '–'}</td><td>${x.taken || '–'}</td><td>${x.heal || '–'}</td></tr>${used ? `<tr class="used"><td colspan="4">Utilisé : ${used}</td></tr>` : ''}`; }).join('')}</tbody></table>
-    <p class="hint">Seuls les PV réellement perdus comptent, et seulement les dégâts dont l'auteur est connu dans « Causés ».</p></details>`;
-}
-
 export function renderJournal(app, id) {
   const f = id ? db().logs.find((x) => x.id === id) : F.fight();
   if (!f) { location.hash = '#/combat'; return; }
@@ -101,7 +81,7 @@ export function renderJournal(app, id) {
     let head = '';
     main.innerHTML = `
       ${live ? `<div class="jr-add"><button class="primary" data-j="cap">${icon('i-fire')}Sort ou capacité</button><button data-j="note">${icon('i-quill')}Note</button></div>` : `<p class="hint">Terminé le ${new Date(f.endedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} au round ${f.round}${f.xp ? ` · ${f.xp.toLocaleString('fr-FR')} PX` : ''}</p>`}
-      ${summary({ ...now, log })}
+      ${log.length ? `<a class="button block jr-stats" href="#/stats${live ? '' : `/${f.id}`}">${icon('i-laurel')}Statistiques du combat</a>` : ''}
       <div class="chips jr-filters" role="group" aria-label="Filtrer le journal">${FILTERS.map(([v, l]) => `<button type="button" class="chip ${v ? `k-${v}` : ''} ${v === filter ? 'on' : ''}" data-f="${v}" aria-pressed="${v === filter}">${l}</button>`).join('')}</div>
       <label class="field jr-who">Participant <select name="who"><option value="">Tout le monde</option>${[['pc', 'Tous les joueurs'], ['foe', 'Tous les autres'], ...people.map(([u, [n]]) => [u, n])].map(([v, l]) => `<option value="${v}" ${v === who ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <div class="jr">${rows.map(([e, i]) => {
@@ -146,11 +126,12 @@ async function editLine(f, i, live) {
     title: 'Ligne du journal',
     body: `<p>${phrase(f, i, (x) => `<b>${esc(x)}</b>`, esc)}</p>
       ${field ? `<label class="field">${e.k === 'cap' ? 'Fait par' : e.k === 'dmg' ? 'Dégâts causés par' : 'Soins donnés par'} <select name="by">${field === 'by' ? '<option value="">Non précisé</option>' : ''}${names.map(([u, [n]]) => `<option value="${u}" ${u === e[field] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
+      ${e.k === 'dmg' ? `<label class="field">Type de dégâts <select name="type">${typeOptions(e.ty)}</select></label>` : ''}
       <p class="hint">Retirer une ligne ne change pas les PV ni les états. Pour revenir en arrière, utilise « Annuler » dans le combat.</p>`,
-    buttons: [...(field ? [{ label: 'Valider', primary: true, value: (d) => ({ by: d.querySelector('[name=by]').value }) }] : []), { label: 'Retirer la ligne', danger: true, value: { del: true } }, { label: 'Fermer', value: null }],
+    buttons: [...(field ? [{ label: 'Valider', primary: true, value: (d) => ({ by: d.querySelector('[name=by]').value, type: d.querySelector('[name=type]')?.value }) }] : []), { label: 'Retirer la ligne', danger: true, value: { del: true } }, { label: 'Fermer', value: null }],
   });
   if (!r) return false;
-  const apply = () => { if (r.del) f.log.splice(i, 1); else e[field] = r.by || null; };
+  const apply = () => { if (r.del) { f.log.splice(i, 1); return; } e[field] = r.by || null; if (r.type) e.ty = r.type; else delete e.ty; };
   if (live) F.change(apply); else { apply(); save(); }
   return true;
 }

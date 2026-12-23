@@ -8,7 +8,7 @@ import { pickMonsters } from '../picker.js';
 import { screen, gear } from '../nav.js';
 import { condChips, condDialog } from './creature.js';
 import { capDialog } from './journal.js';
-import { zoneDialog, byOptions } from './zone.js';
+import { zoneDialog, byOptions, typeOptions } from './zone.js';
 import { playerSheet } from './group.js';
 
 export function renderCombat(app) {
@@ -170,7 +170,7 @@ async function keepAwake() {
     wake.addEventListener('release', () => { wake = null; });
   } catch { wake = null; }
 }
-const onCombat = () => F.fight() && /^#?\/?(combat.*|journal)?$/.test(location.hash);
+const onCombat = () => F.fight() && /^#?\/?(combat.*|journal|stats)?$/.test(location.hash);
 document.addEventListener('visibilitychange', () => { if (onCombat()) keepAwake(); });
 window.addEventListener('hashchange', () => { if (!onCombat()) { wake?.release(); wake = null; } });
 
@@ -275,16 +275,16 @@ export async function hpDialog(c) {
   const m = c.kind === 'm' && monster(c.ref);
   const def = m ? defenses(m) : '';
   const turn = F.fight().turn;
-  const auto = turn === c.uid ? '' : turn; // par défaut, celui dont c'est le tour
+  const auto = turn || ''; // par défaut, celui dont c'est le tour
   let n = '';
   const val = () => Number(n) || 0;
-  const act = (kind) => (d) => (val() ? { kind, n: val(), by: d.querySelector('[name=by]').value } : null);
+  const act = (kind) => (d) => (val() ? { kind, n: val(), by: d.querySelector('[name=by]').value, type: d.querySelector('[name=type]').value } : null);
   const r = await modal({
     title: c.name,
     body: `<p class="pad-state">${c.hp} / ${c.max} PV${c.temp ? ` <span class="temp-in">+${c.temp} temp.</span>` : ''}</p>
       <output class="pad-out">0</output>
       ${def ? `<div class="pad-def">${def}</div>` : ''}
-      <label class="pad-by"><span>Infligé par</span><select name="by">${byOptions(F.fight(), auto)}</select></label>
+      <div class="pad-by"><label><span>Infligé par</span><select name="by">${byOptions(F.fight(), auto)}</select></label><label><span>Type de dégâts</span><select name="type">${typeOptions()}</select></label></div>
       <div class="pad"><button type="button" class="pad-x" data-k="twice" aria-label="Multiplier par deux">×2</button><button type="button" class="pad-x" data-k="half" aria-label="Diviser par deux">½</button>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}
         <button type="button" class="pad-0" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>`,
     buttons: [{ label: 'Dégâts', danger: true, value: act('damage') }, { label: 'Soins', value: act('heal') }, { label: 'PV temp.', value: act('temp') }, { label: '＋ État', value: { kind: 'cond' } }, { label: 'Annuler', value: null }],
@@ -307,7 +307,7 @@ export async function hpDialog(c) {
   if (!r) return false;
   if (r.kind === 'cond') return condDialog(c);
   const conc = F.change(() => {
-    if (r.kind === 'damage') return F.damage(c, r.n, { by: r.by || null });
+    if (r.kind === 'damage') return F.damage(c, r.n, { by: r.by || null, type: r.type });
     if (r.kind === 'heal') F.heal(c, r.n, r.by !== auto ? { by: r.by || null } : undefined); // sans choix de ta part, l'app devine
     else c.temp = Math.max(c.temp, r.n); // les PV temporaires ne se cumulent pas
     return null;

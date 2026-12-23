@@ -6,6 +6,16 @@ import { fold } from '../picker.js';
 import { concentrationDialog } from './combat.js';
 
 const TYPES = [['acid', 'Acide'], ['contondant', 'Contondants'], ['feu', 'Feu'], ['force', 'Force'], ['foudre', 'Foudre'], ['froid', 'Froid'], ['necroti', 'Nécrotiques'], ['perforant', 'Perforants'], ['poison', 'Poison'], ['psychi', 'Psychiques'], ['radiant', 'Radiants'], ['tonnerre', 'Tonnerre'], ['tranchant', 'Tranchants']];
+/** « Feu », « Nécrotiques »… */
+export const typeName = (t) => TYPES.find((x) => x[0] === t)?.[1] || '';
+/** Pour une phrase : « dégâts de feu », « dégât nécrotique », « dégâts d'acide ». */
+export function typeWords(t, n) {
+  const l = typeName(t).toLowerCase();
+  if (!l) return '';
+  if (/s$/.test(l)) return ` ${n > 1 ? l : l.slice(0, -1)}`;
+  return /^[aeiou]/.test(l) ? ` d'${l}` : ` de ${l}`;
+}
+export const typeOptions = (chosen = '', none = 'Non précisé') => `<option value="">${none}</option>${TYPES.map(([v, l]) => `<option value="${v}" ${v === chosen ? 'selected' : ''}>${l}</option>`).join('')}`;
 const MODS = [['', 'Normal', 1], ['res', 'Résistant ½', 0.5], ['vul', 'Vulnérable ×2', 2], ['imm', 'Immunisé ×0', 0]];
 const WORD = { res: 'résistance', vul: 'vulnérabilité', imm: 'immunité' };
 
@@ -43,7 +53,7 @@ export async function zoneDialog({ by = F.fight().turn, to = [] } = {}) {
   const read = (d) => {
     const fd = new FormData(d.querySelector('form'));
     const n = Math.min(9999, Math.max(0, parseInt(fd.get('n'), 10) || 0));
-    return { by: fd.get('by') || null, n, hits: fd.getAll('to').map((uid) => {
+    return { by: fd.get('by') || null, type: fd.get('type'), n, hits: fd.getAll('to').map((uid) => {
       const saved = fd.get(`s-${uid}`) === '1';
       const mod = fd.get(`m-${uid}`);
       return { uid, n: zoneAmount(n, saved, fd.get('half'), mod), why: [saved && 'jet réussi', WORD[mod]].filter(Boolean).join(', ') };
@@ -53,7 +63,7 @@ export async function zoneDialog({ by = F.fight().turn, to = [] } = {}) {
     title: 'Dégâts multiples',
     body: `<label class="field">Infligés par <select name="by">${byOptions(f, by)}</select></label>
       <div class="row two zn-top"><label class="field">Dégâts <input type="number" inputmode="numeric" name="n" min="0" max="9999" placeholder="Total" enterkeyhint="done"></label>
-      <label class="field">Type <select name="type"><option value="">Non précisé</option>${TYPES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label></div>
+      <label class="field">Type <select name="type">${typeOptions()}</select></label></div>
       <p class="zn-q">Si le jet de sauvegarde est réussi :</p>
       <div class="segmented"><label><input type="radio" name="half" value="half" checked> Moitié</label><label><input type="radio" name="half" value="none"> Aucun dégât</label></div>
       <h4>Cibles</h4>
@@ -109,7 +119,7 @@ export async function zoneDialog({ by = F.fight().turn, to = [] } = {}) {
   F.change(() => {
     for (const h of r.hits) {
       const c = F.creature(h.uid);
-      const dc = F.damage(c, h.n, { by: r.by, why: h.why });
+      const dc = F.damage(c, h.n, { by: r.by, why: h.why, type: r.type });
       if (dc) conc.push([c, dc]);
     }
   });

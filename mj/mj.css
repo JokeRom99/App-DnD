@@ -264,8 +264,9 @@ dialog.pad-dlg footer button:nth-child(-n+2) { grid-column: span 3; }
 .turn-acts { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; padding: 0 .6rem .5rem; }
 .turn-acts button { min-height: 44px; margin: 0; padding: .2rem .3rem; font-size: .95rem; }
 /* Auteur des dégâts, dans le pavé */
-.pad-by { display: flex; align-items: center; gap: .6rem; margin: 0 0 .5rem; clear: both; }
-.pad-by span { flex: none; color: var(--muted); } .pad-by select { flex: 1; min-width: 0; min-height: 44px; margin: 0; }
+.pad-by { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin: 0 0 .5rem; clear: both; }
+.pad-by label { min-width: 0; font-size: .85rem; color: var(--muted); } .pad-by span { display: block; }
+.pad-by select { width: 100%; min-height: 44px; margin: 0; }
 @media (max-height: 700px) { dialog.pad-dlg, dialog.pad-dlg form { max-height: 96dvh; } .pad-by { margin-bottom: .3rem; } dialog.pad-dlg footer { padding-top: .5rem; gap: .35rem; } }
 /* Dégâts multiples */
 dialog.zone-dlg, dialog.zone-dlg form { max-height: 94dvh; }
@@ -293,11 +294,17 @@ dialog.zone-dlg, dialog.zone-dlg form { max-height: 94dvh; }
 .jr-filters .chip.on { background: var(--k, #f0c45a); color: #1e0e09; font-weight: 700; }
 .jr-who { margin: .8rem 0 0; }
 .jr-filters { margin: .8rem 0 0; } .jr-end { margin-top: 1.2rem; }
-.jr-sum summary { cursor: pointer; min-height: 32px; font-weight: 700; color: #f0c45a; }
-.jr-sum table { width: 100%; border-collapse: collapse; margin-top: .5rem; }
-.jr-sum th, .jr-sum td { padding: .35rem .25rem; text-align: right; } .jr-sum th:first-child, .jr-sum .used td { text-align: left; }
-.jr-sum thead th { font-size: .85rem; color: var(--muted); } .jr-sum tbody tr:not(.used) { border-top: 1px solid #5a3a18; }
-.jr-sum .used td { padding-top: 0; color: var(--muted); font-size: .95rem; }
 .jr-caps { margin: .3rem 0 .8rem; max-height: 34dvh; overflow-y: auto; }
 .jr-add { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .5rem; margin-bottom: .8rem; }
 .jr-add button { margin: 0; padding-inline: .5rem; }
+/* Statistiques */
+.jr-stats { margin: 0; }
+.st-scroll { overflow-x: auto; margin: 0 -.3rem; }
+.st { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.st th, .st td { padding: .45rem .35rem; text-align: right; border-top: 1px solid #5a3a18; }
+.st th:first-child { text-align: left; overflow-wrap: anywhere; }
+.st thead th { border-top: 0; font-size: .82rem; line-height: 1.15; color: var(--muted); vertical-align: bottom; }
+.st .sum th, .st .sum td, .st .tot { font-weight: 700; color: #f0c45a; } .st tfoot tr:first-child > * { border-top: 2px solid #8c5a22; }
+.st .nil { color: #7d6a58; }
+.st.cross { width: auto; min-width: 100%; } .st.cross th:first-child { position: sticky; left: 0; background: #24110c; width: 6.5rem; min-width: 6.5rem; max-width: 6.5rem; }
+.st.cross thead th:not(:first-child) { min-width: 4.2rem; max-width: 6rem; overflow-wrap: anywhere; }

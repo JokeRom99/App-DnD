@@ -46,7 +46,7 @@ function author(c, ally) {
   if (cur === c) return ally ? c.uid : null;
   return !ally || cur.kind === c.kind || cur.kind === 'x' || c.kind === 'x' ? cur.uid : null;
 }
-function logHp(c, k, n, real, { tap, by = author(c, k === 'heal'), why } = {}) {
+function logHp(c, k, n, real, { tap, by = author(c, k === 'heal'), why, type } = {}) {
   const f = fight();
   if (!f?.list.includes(c)) return;
   touched.add(c.uid);
@@ -60,7 +60,7 @@ function logHp(c, k, n, real, { tap, by = author(c, k === 'heal'), why } = {}) {
     log({ k: sum < 0 ? 'dmg' : 'heal', u: c.uid, n: Math.abs(sum), by: author(c, sum > 0), at: Date.now() });
     return;
   }
-  log({ k, u: c.uid, n, by, ...(why && { why }), ...(real < n && { real }), ...(tap && { at: Date.now() }) });
+  log({ k, u: c.uid, n, by, ...(why && { why }), ...(type && { ty: type }), ...(real < n && { real }), ...(tap && { at: Date.now() }) });
 }
 const naming = (f) => { f.names ??= {}; for (const c of f.list) f.names[c.uid] = [c.name, c.kind]; };
 /** Compare le combat avant et après un changement, et note ce qui n'a pas encore de ligne. */
@@ -223,7 +223,7 @@ export function nextTurn(f) {
 }
 
 /** Dégâts (PV temporaires d'abord). Renvoie le DD du jet de concentration à faire, 'lost' si elle est rompue d'office, sinon null.
- * opt : { tap (appui sur −), by (auteur), why (jet réussi, résistance…) }. */
+ * opt : { tap (appui sur −), by (auteur), why (jet réussi, résistance…), type (code de zone.js) }. */
 export function damage(c, n, opt) {
   if (n <= 0) { if (opt?.why) logHp(c, 'dmg', 0, 0, opt); return null; }
   logHp(c, 'dmg', n, Math.min(n, c.hp + c.temp), opt);

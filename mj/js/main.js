@@ -4,6 +4,7 @@ import { installSprite } from '../../js/art.js';
 import { loadMonsters } from './monsters.js';
 import { renderCombat, renderLaunch } from './views/combat.js';
 import { renderJournal } from './views/journal.js';
+import { renderStats } from './views/stats.js';
 import { renderCreature } from './views/creature.js';
 import { renderEncounter } from './views/encounter.js';
 import { renderGroup, renderPlayer, renderPlayerEdit } from './views/group.js';
@@ -34,6 +35,7 @@ function route() {
     if (a === 'rencontre' && b) return renderEncounter(app, b);
     if (a === 'lancer') return renderLaunch(app, b);
     if (a === 'journal') return renderJournal(app, b);
+    if (a === 'stats') return renderStats(app, b);
     if (a === 'combat' && b) return renderCreature(app, b);
     return renderCombat(app);
   } catch (err) {
