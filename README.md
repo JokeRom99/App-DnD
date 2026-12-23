@@ -26,7 +26,7 @@ Deuxième application, à l'adresse du site suivie de `/mj/`, installable à par
 - **Combat** : initiative, tours et rounds, PV, états avec durée, concentration, annulation ;
 - **Rencontres préparées**, à lancer en séance ; choix des monstres en plein écran (quantités, favoris, récents) ; initiative des monstres lancée par l'app ou saisie, au choix, celle des joueurs toujours saisie ; PV avec − et + dans la liste ; monstres personnalisés, créés de zéro ou à partir d'un monstre existant, avec un choix filtrable parmi toutes les capacités du bestiaire ;
 - **Groupe** : fiches des joueurs par QR code (app joueur : menu ⋮ → « Montrer au MJ »), par fichier ou à la main ;
-- **Bestiaire** : les 317 profils du SRD 5.1 en français, plus des fiches courtes (chiffres et lien AideDD, sans le texte des capacités) ; import d'une fiche AideDD par copier-coller ou partage, gardée sur l'appareil ; création, « Mes monstres » et favoris en haut, puis recherche et filtres en boutons ;
+- **Bestiaire** : les 317 profils du SRD 5.1 en français, plus des fiches courtes (chiffres et lien AideDD, sans le texte des capacités) ; import d'une fiche AideDD par copier-coller ou partage, gardée sur l'appareil ; création, « Mes monstres » et favoris en haut, puis recherche et filtres en boutons (FP, type, milieu, plan…) ;
 - **Écran du MJ** : états et règles à retrouver vite.
 
 Elle partage `js/`, `css/`, `data/` et `fonts/` avec l'app joueur, mais a son propre cache.

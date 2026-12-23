@@ -9,7 +9,7 @@ import { monsterInits } from './combat.js';
 import { addMonster } from './encounter.js';
 
 // Gardé tant que l'app est ouverte : en revenant d'une fiche, on retrouve la même liste au même endroit ; depuis un autre onglet, on repart d'une liste neuve (seul le tri reste)
-const st = { tab: '', query: '', sel: { sort: ['name'], cr: [], type: [], size: [], leg: [] }, panel: false, opened: new Set(), y: 0 };
+const st = { tab: '', query: '', sel: { sort: ['name'], cr: [], type: [], size: [], leg: [], env: [], pla: [] }, panel: false, opened: new Set(), y: 0 };
 window.addEventListener('scroll', () => { if (document.querySelector('.bt-list')) st.y = window.scrollY; }, { passive: true });
 
 let fromSheet = false;
@@ -23,7 +23,7 @@ export function renderBestiary(app) {
   // « Mes monstres » et « Favoris » ont leur bouton en haut
   const groups = cfg.groups.map((g) => (g.id === 'leg' ? { ...g, options: g.options.filter((o) => !['own', 'fav'].includes(o.v)) } : g));
   const { sel } = st;
-  const clear = () => { Object.assign(sel, { cr: [], type: [], size: [], leg: [] }); st.query = ''; };
+  const clear = () => { Object.assign(sel, { cr: [], type: [], size: [], leg: [], env: [], pla: [] }); st.query = ''; };
   if (!fromSheet) { clear(); Object.assign(st, { tab: '', panel: false, y: 0 }); st.opened.clear(); }
   const types = [...groups.find((g) => g.id === 'type').options].sort((a, b) => (QUICK_TYPES.indexOf(a.v) + 99) % 99 - (QUICK_TYPES.indexOf(b.v) + 99) % 99);
   const chip = (g, o) => `<button type="button" class="chip" data-g="${g}" data-v="${esc(o.v)}">${esc(o.label)}</button>`;
@@ -58,12 +58,13 @@ export function renderBestiary(app) {
     const list = MONSTERS.filter((m) => (!st.tab || (st.tab === 'own' ? m.own : isFav(m.id))) && matches(cfg.text(m), st.query)
       && groups.every((g) => g.one || !sel[g.id].length || g.test(m, sel[g.id]))).sort(cfg.sorts[sel.sort[0]]);
     const filters = groups.filter((g) => !g.one).reduce((n, g) => n + sel[g.id].length, 0);
+    const inside = ['env', 'pla', 'size', 'leg'].reduce((n, k) => n + sel[k].length, 0); // choix faits dans la partie repliée
     const none = st.tab === 'own' && !MONSTERS.some((m) => m.own) ? 'Tu n\'as pas encore créé de monstre.'
       : st.tab === 'fav' && !MONSTERS.some((m) => isFav(m.id)) ? 'Aucun favori : touche l\'étoile ☆ à côté d\'un monstre.' : 'Aucun monstre ne correspond.';
     tabs();
     $('.count').textContent = `${list.length} monstre${list.length > 1 ? 's' : ''}`;
     $('.bt-panel').hidden = !st.panel;
-    $('[data-b=panel]').textContent = `Tri et plus de filtres ${st.panel ? '▴' : '▾'}`;
+    $('[data-b=panel]').textContent = `Milieu, plan, tri… ${inside ? `(${inside}) ` : ''}${st.panel ? '▴' : '▾'}`;
     $('[data-b=panel]').setAttribute('aria-expanded', st.panel);
     $('[data-b=reset]').hidden = !filters && !st.query.trim();
     const mark = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };

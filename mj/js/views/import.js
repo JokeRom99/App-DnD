@@ -48,7 +48,7 @@ export async function renderImport(app, id) {
     const { m, missing, bare } = r;
     const name = fold(m.fr).replace(',', '');
     const src = from && (!m.fr || fold(from.fr).replace(',', '') === name) ? from : MONSTERS.find((x) => !x.own && fold(x.fr).replace(',', '') === name);
-    if (src) Object.assign(m, { fr: m.fr || src.fr, base: src.fr, aide: src.aide });
+    if (src) Object.assign(m, { fr: m.fr || src.fr, base: src.fr, aide: src.aide, env: src.env, pla: src.pla });
     const n = ['tr', 'act', 'rea', 'leg'].reduce((t, k) => t + (m[k]?.length || 0), 0);
     const list = (l) => (l.length > 6 ? `${l.slice(0, 6).join(', ')}…` : l.join(', '));
     m.imported = [`Fiche lue : ${n} capacité${n > 1 ? 's' : ''}. Relis-la, puis enregistre en bas de page.`,

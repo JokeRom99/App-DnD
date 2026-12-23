@@ -26,6 +26,14 @@ export const ABBR = ['FOR', 'DEX', 'CON', 'INT', 'SAG', 'CHA'];
 export const SIZES = [['TP', 'Très petite'], ['P', 'Petite'], ['M', 'Moyenne'], ['G', 'Grande'], ['TG', 'Très grande'], ['Gig', 'Gigantesque']];
 export const TYPES = { aberration: 'Aberration', beast: 'Bête', celestial: 'Céleste', construct: 'Créature artificielle', dragon: 'Dragon', elemental: 'Élémentaire',
   fey: 'Fée', fiend: 'Fiélon', giant: 'Géant', humanoid: 'Humanoïde', undead: 'Mort-vivant', monstrosity: 'Monstruosité', swarm: 'Nuée', plant: 'Plante', ooze: 'Vase' };
+// Où on le rencontre : milieux du monde matériel, et plans d'existence d'où il vient ou où il vit
+export const ENVS = { arctic: 'Arctique', mountain: 'Montagne', hill: 'Colline', forest: 'Forêt', plain: 'Plaine', desert: 'Désert', swamp: 'Marais', coast: 'Côte', water: "Sous l'eau", under: 'Souterrains', city: 'Ville', any: 'Partout' };
+export const PLANES = { fey: 'Féerie', shadow: 'Gisombre', elem: 'Plans élémentaires', abyss: 'Abysses', hells: 'Neuf Enfers', lower: 'Autres plans inférieurs', upper: 'Plans supérieurs', astral: 'Plan Astral', other: 'Autres plans' };
+/** Milieux ('env') ou plans ('pla') d'un monstre ; une variante sans choix garde ceux du monstre d'origine. */
+export function placesOf(m, k) {
+  const l = m[k] || (m.base && srd.find((x) => x.fr === m.base)?.[k]);
+  return Array.isArray(l) ? l : [];
+}
 // FP possibles et PX correspondants (table du SRD)
 const XP = { 0: 10, 0.125: 25, 0.25: 50, 0.5: 100, 1: 200, 2: 450, 3: 700, 4: 1100, 5: 1800, 6: 2300, 7: 2900, 8: 3900, 9: 5000, 10: 5900, 11: 7200, 12: 8400, 13: 10000, 14: 11500, 15: 13000,
   16: 15000, 17: 18000, 18: 20000, 19: 22000, 20: 25000, 21: 33000, 22: 41000, 23: 50000, 24: 62000, 25: 75000, 26: 90000, 27: 105000, 28: 120000, 29: 135000, 30: 155000 };
@@ -74,6 +82,7 @@ export function statBlock(m) {
       ${text('Sauvegardes', m.sv)}${text('Compétences', m.sk)}
       ${text('Vulnérabilités', m.vul)}${text('Résistances', m.res)}${text('Immunités', m.imm)}${line('États', m.cit && `immunisé : ${esc(m.cit)}`)}
       ${text('Sens', m.sens)}${text('Langues', m.lang)}
+      ${text('Milieu', placesOf(m, 'env').map((x) => ENVS[x]).filter(Boolean).join(', '))}${text('Plan', placesOf(m, 'pla').map((x) => PLANES[x]).filter(Boolean).join(', '))}
     </dl>
     ${(m.tr || []).map(entry).join('')}
     ${block('Actions', m.act)}${block('Réactions', m.rea)}
@@ -106,6 +115,7 @@ export function monsterFilters() {
     sorts: { name: byName, cr: (a, b) => a.cr - b.cr || byName(a, b), crd: (a, b) => b.cr - a.cr || byName(a, b) },
     groups: [
       { id: 'sort', label: 'Trier par', one: true, options: [{ v: 'name', label: 'Nom' }, { v: 'cr', label: 'FP croissant' }, { v: 'crd', label: 'FP décroissant' }] },
+      ...[['env', 'Milieu', ENVS], ['pla', "Plan d'existence", PLANES]].map(([id, label, o]) => ({ id, label, test: (m, v) => placesOf(m, id).some((x) => v.includes(x)), options: Object.entries(o).map(([v, l]) => ({ v, label: l })) })),
       { id: 'cr', label: 'Facteur de puissance (FP)', test: (m, v) => CR.some(([k, ok]) => v.includes(k) && ok(m.cr)), options: CR.map(([k]) => ({ v: k, label: k, short: `FP ${k}` })) },
       { id: 'type', label: 'Type', test: (m, v) => v.includes(m.type), options: Object.entries(TYPES).map(([v, label]) => ({ v, label })) },
       { id: 'size', label: 'Taille', test: (m, v) => v.includes(m.size), options: SIZES.map(([v, label]) => ({ v, label })) },

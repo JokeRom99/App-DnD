@@ -45,6 +45,10 @@ def main(pdf, src):
     # adresses des fiches AideDD en français, relevées sur le site (CA et PV identiques aux nôtres)
     with open(os.path.join(HERE, 'aidedd.json'), encoding='utf-8') as f:
         for eid, slug in json.load(f).items(): out[eid]['aide'] = slug
+    # milieux et plans, relus par le MJ
+    with open(os.path.join(HERE, 'places.json'), encoding='utf-8') as f:
+        places = json.load(f)
+    for eid, m in out.items(): m['env'], m['pla'] = places[eid]
     with open(os.path.join(HERE, '..', 'data', 'monsters.json'), 'w', encoding='utf-8') as f:
         json.dump({'source': 'Document de Référence du Système 5.1, Wizards of the Coast LLC', 'license': 'CC-BY-4.0',
                    'dataFrom': 'https://github.com/5e-bits/5e-database', 'monsters': list(out.values())}, f, ensure_ascii=False, separators=(',', ':'))

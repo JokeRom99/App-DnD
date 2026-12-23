@@ -4,7 +4,7 @@ import { esc, modal, toast, confirmBox } from '../../../js/ui.js';
 import { crText } from '../../../js/rules.js';
 import { db, newId, saveMonster, removeMonster, drafts, toggleFav } from '../store.js';
 import * as F from '../fight.js';
-import { ABBR, SIZES, TYPES, CRS, xpOf, profOf, monster, refreshMonsters, statBlock, favButton } from '../monsters.js';
+import { ABBR, SIZES, TYPES, ENVS, PLANES, placesOf, CRS, xpOf, profOf, monster, refreshMonsters, statBlock, favButton } from '../monsters.js';
 import { pickCaps } from '../caps.js';
 import { rescale } from '../adapt.js';
 import { isMulti, isAttack, compose, counts, simple, subjectOf, multiRows } from '../multi.js';
@@ -91,6 +91,8 @@ export function renderMonsterEdit(app, mode, id) {
         <div class="row two">${text('Précision', 'sub', subOf(m), 'Ex. : elfe', 40)}${text('Alignement', 'align', alignOf(m), 'Ex. : loyal mauvais', 60)}</div>
         <label class="field">Facteur de puissance (FP) <select name="cr">${options(CRS.map((c) => [c, crText(c)]), m.cr)}</select></label>
         <p class="hint" id="cr-info"></p></section>
+      <section class="card"><details class="rule"><summary>Milieu et plan</summary><p class="hint">Où on le rencontre : sert aux filtres du Bestiaire.</p>
+        ${[['env', 'Milieu', ENVS], ['pla', "Plan d'existence", PLANES]].map(([k, l, o]) => `<h4>${l}</h4><div class="chips">${Object.entries(o).map(([v, t]) => `<label class="chip"><input type="checkbox" name="${k}" value="${v}" ${placesOf(m, k).includes(v) ? 'checked' : ''}>${t}</label>`).join('')}</div>`).join('')}</details></section>
       <section class="card"><h3>Combat</h3>
         <div class="base-grid">${num('CA', 'ac', m.ac, 'required min="1" max="40"')}${num('PV', 'hp', m.hp, 'required min="1" max="9999"')}
           <label>Dés de vie<input name="hd" value="${esc(m.hd || '')}" placeholder="2d8+2" pattern="\\s*\\d+\\s*[dD]\\s*\\d+\\s*([+−\\-]\\s*\\d+)?\\s*" title="Par exemple 2d8+2" maxlength="14"></label></div>
@@ -157,6 +159,7 @@ export function renderMonsterEdit(app, mode, id) {
     }
     for (const k of ['acn', 'sp', 'sk', 'sens', 'lang', 'vul', 'res', 'imm', 'info']) out[k] = s(k);
     out.sv = SAVES.map((n, i) => (s(`sv${i}`) === '' ? '' : `${n} ${signed(int(s(`sv${i}`), 0))}`)).filter(Boolean).join(', ');
+    for (const k of ['env', 'pla']) out[k] = fd.getAll(k);
     const ci = fd.getAll('ci');
     if ([...ci].sort().join() !== [...(src.ci || [])].sort().join()) {
       out.ci = ci;
@@ -168,7 +171,7 @@ export function renderMonsterEdit(app, mode, id) {
     if (s('multi')) out.act.unshift([s('multi-n'), s('multi')]);
     delete out.calc;
     delete out.imported;
-    for (const [k, v] of Object.entries(out)) if (k !== 'en' && k !== 'fr' && k !== 'hd' && (v === '' || (Array.isArray(v) && !v.length))) delete out[k];
+    for (const [k, v] of Object.entries(out)) if (k !== 'en' && k !== 'fr' && k !== 'hd' && k !== 'env' && k !== 'pla' && (v === '' || (Array.isArray(v) && !v.length))) delete out[k];
     return out;
   };
   /** Brouillon : le formulaire, avec les caractéristiques qui ont servi à chaque capacité. */
