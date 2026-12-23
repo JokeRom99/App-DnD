@@ -189,7 +189,6 @@ function renderFight(app) {
     if (b.dataset.act === 'init') { if (await editInit([c])) draw(); }
     if (b.dataset.act === 'less' || b.dataset.act === 'more') { step(c, b.dataset.act === 'less' ? -1 : 1); draw(); }
     if (b.dataset.act === 'hp') { if (await hpDialog(c)) draw(); }
-    if (b.dataset.act === 'cond') { if (await condDialog(c)) draw(); }
   });
   main.addEventListener('toggle', (e) => { if (e.target.matches('.cur-sheet')) showSheet = e.target.open; }, true);
 }
@@ -202,11 +201,11 @@ function row(c, turn) {
     <div class="f-main">
       <button class="f-init ${c.init === null ? 'miss' : ''}" data-act="init" aria-label="Initiative de ${esc(c.name)} : ${c.init ?? 'à compléter'}">${c.init ?? '?'}</button>
       <div class="f-id"><a class="f-name" href="#/combat/${c.uid}"><b>${esc(c.name)}</b></a>
-        <span class="f-sub"><small>CA ${c.ac}</small><button class="f-cond" data-act="cond" aria-label="Ajouter un état à ${esc(c.name)}">＋ état</button></span></div>
+      <div class="f-line"><small class="f-ac">CA <b>${c.ac}</b></small>
       <button class="f-step" data-act="less" aria-label="Retirer 1 PV à ${esc(c.name)}" ${c.hp <= 0 && !c.temp ? 'disabled' : ''}>−</button>
       <button class="f-hp" data-act="hp" aria-label="PV de ${esc(c.name)} : ${c.hp} sur ${c.max}">${out ? '<b>Vaincu</b>' : c.hp <= 0 ? '<b class="down">À terre</b>'
-    : `<span><b>${c.hp}</b>/${c.max}</span>`}${c.temp ? `<small class="temp">+${c.temp}</small>` : ''}<i class="f-bar"><i style="width:${pct}%" class="${pct <= 25 ? 'low' : pct <= 50 ? 'mid' : ''}"></i></i></button>
-      <button class="f-step" data-act="more" aria-label="Rendre 1 PV à ${esc(c.name)}" ${c.hp >= c.max ? 'disabled' : ''}>+</button>
+    : `<span><b>${c.hp}</b>/${c.max}</span>`}${c.temp ? `<small class="temp">+${c.temp} temp.</small>` : ''}<i class="f-bar"><i style="width:${pct}%" class="${pct <= 25 ? 'low' : pct <= 50 ? 'mid' : ''}"></i></i></button>
+      <button class="f-step" data-act="more" aria-label="Rendre 1 PV à ${esc(c.name)}" ${c.hp >= c.max ? 'disabled' : ''}>+</button></div></div>
     </div>
     ${c.note ? `<p class="f-note">${esc(c.note)}</p>` : ''}
     ${condChips(c)}
@@ -233,7 +232,7 @@ function step(c, d) {
   }, 1200) });
 }
 
-/** Pavé numérique : dégâts, soins, PV temporaires. */
+/** Pavé numérique : dégâts, soins, PV temporaires ; donne aussi accès aux états. */
 export async function hpDialog(c) {
   const m = c.kind === 'm' && monster(c.ref);
   const def = m ? defenses(m) : '';
@@ -247,20 +246,23 @@ export async function hpDialog(c) {
       <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}
         <button type="button" data-k="half" aria-label="Diviser par deux">½</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>
       ${def ? `<p class="hint pad-def">${def}</p>` : ''}`,
-    buttons: [{ label: 'Dégâts', danger: true, value: act('damage') }, { label: 'Soins', value: act('heal') }, { label: 'PV temporaires', value: act('temp') }, { label: 'Annuler', value: null }],
+    buttons: [{ label: 'Dégâts', danger: true, value: act('damage') }, { label: 'Soins', value: act('heal') }, { label: 'PV temporaires', value: act('temp') }, { label: '＋ État', value: { kind: 'cond' } }, { label: 'Annuler', value: null }],
     onOpen: (d) => {
       d.classList.add('pad-dlg');
+      const state = d.querySelector('footer button:nth-child(4)');
       const key = (k) => {
         if (k === 'del') n = n.slice(0, -1);
         else if (k === 'half') n = String(Math.floor(val() / 2));
         else if (n.length < 4) n = String(Number(n + k));
         d.querySelector('.pad-out').textContent = val();
+        state.disabled = val() > 0; // un nombre tapé doit d'abord être appliqué : il ne se perd pas en route
       };
       d.querySelector('.pad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) key(b.dataset.k); });
       d.addEventListener('keydown', (e) => { if (/^\d$/.test(e.key)) key(e.key); else if (e.key === 'Backspace') key('del'); });
     },
   });
   if (!r) return false;
+  if (r.kind === 'cond') return condDialog(c);
   const conc = F.change(() => {
     if (r.kind === 'damage') return F.damage(c, r.n);
     if (r.kind === 'heal') F.heal(c, r.n);
