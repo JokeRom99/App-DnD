@@ -321,3 +321,16 @@ body { touch-action: pan-y pinch-zoom; overflow-x: clip; }
 .fight-bar > :not(#next) { flex: none; width: 54px; min-height: 54px; padding: 0; margin: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 1.6rem; line-height: 1; }
 .fight-bar .i { width: 24px; height: 24px; margin: 0; }
 @media (max-width: 340px) { .fight-bar > :not(#next) { width: 46px; } }
+/* Même code partout : dégâts en rouge, soins en vert, PV temporaires en bleu */
+.q-dmg, .st .sum .q-dmg { color: #ff8a6b; } .q-heal, .st .sum .q-heal { color: #8fd69a; } span.q-dmg, span.q-heal { font-weight: 700; }
+.jr-line span.q-dmg, .jr-line span.q-heal { flex: none; }
+.zn-mode .c-dmg { border-color: #e0442c; color: #ff8a6b; } .zn-mode .c-heal { border-color: #6fbf73; color: #8fd69a; }
+.zn-mode .c-dmg:has(:checked) { background: #a8321c; border-color: #ff8a6b; color: #fff; font-weight: 700; }
+.zn-mode .c-heal:has(:checked) { background: #2b6e36; border-color: #8fd69a; color: #fff; font-weight: 700; }
+.zn-mode input { accent-color: #fff; }
+.zn-name output { color: #ff8a6b; } .zone-dlg .zn-top input { color: #ff8a6b; } .zone-dlg.healing .zn-top input { color: #8fd69a; }
+.zone-dlg footer .primary { background: #a8321c; border-color: #ff8a6b; color: #fff; } .zone-dlg.healing footer .primary { background: #2b6e36; border-color: #8fd69a; }
+dialog.pad-dlg footer button:nth-child(1) { background: #a8321c; border-color: #ff8a6b; color: #fff; }
+dialog.pad-dlg footer button:nth-child(2) { background: #2b6e36; border-color: #8fd69a; color: #fff; }
+dialog.pad-dlg footer button:nth-child(3) { border-color: #7cc4f0; color: #a9dbf8; }
+.fighter .f-step[data-act=less] { border-color: #a8412c; color: #ff8a6b; } .fighter .f-step[data-act=more] { border-color: #4f8a55; color: #8fd69a; }

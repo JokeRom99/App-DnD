@@ -53,8 +53,9 @@ export function renderStats(app, id) {
     const real = order.filter((k) => k !== NONE);
     const n = (v) => (v ? v.toLocaleString('fr-FR') : '–');
     const COLS = ['done', 'taken', 'heal', 'kills'];
+    const HUE = { done: 'q-dmg', taken: 'q-dmg', heal: 'q-heal' };
     const sum = (list, c) => list.reduce((t, k) => t + P[k][c], 0);
-    const line = (label, get, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th>${COLS.map((c) => `<td>${n(get(c))}</td>`).join('')}</tr>`;
+    const line = (label, get, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th>${COLS.map((c) => `<td class="${get(c) ? HUE[c] || '' : ''}">${n(get(c))}</td>`).join('')}</tr>`;
     const givers = order.filter((k) => P[k].done);
     const takers = real.filter((k) => P[k].taken).sort((a, b) => pc(b) - pc(a) || P[b].taken - P[a].taken);
     const split = (o) => Object.entries(o).filter((x) => x[1]).sort((a, b) => b[1] - a[1]).map(([t, v]) => `${esc(t ? typeName(t) : 'type non précisé')} ${n(v)}`).join(', ');
@@ -72,13 +73,13 @@ export function renderStats(app, id) {
         <tfoot><tr class="sum"><th scope="row">Total subi</th><td class="tot">${n(sum(takers, 'taken'))}</td>${takers.map((k) => `<td>${n(P[k].taken)}</td>`).join('')}</tr></tfoot></table></div></section>` : ''}
       <section class="card"><h3>Détail par participant</h3>${real.map((k) => { const x = P[k];
     return `<details class="rule"><summary>${esc(name(k))}</summary><dl class="meta">${dl([
-      ['Dégâts causés', x.done && `<b>${n(x.done)}</b>, soit ${(x.done / f.round).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} par round`],
+      ['Dégâts causés', x.done && `<b class="q-dmg">${n(x.done)}</b>, soit ${(x.done / f.round).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} par round`],
       ['Par type', x.done && split(x.doneBy)],
       ['Plus gros coup', x.best && n(x.best)],
       ['Abattus', x.kills],
-      ['Dégâts subis', x.taken && `<b>${n(x.taken)}</b> (${split(x.takenBy)})`],
+      ['Dégâts subis', x.taken && `<b class="q-dmg">${n(x.taken)}</b> (${split(x.takenBy)})`],
       ['Tombé à 0 PV', x.falls && `${x.falls} fois`],
-      ['Soins', (x.given || x.heal) && `${x.given} PV donnés, ${x.heal} reçus`],
+      ['Soins', (x.given || x.heal) && `<b class="q-heal">${x.given}</b> PV donnés, <b class="q-heal">${x.heal}</b> reçus`],
       ['États subis', times(x.conds)],
       ['Sorts et capacités', times(x.used)],
     ])}</dl></details>`; }).join('')}</section>

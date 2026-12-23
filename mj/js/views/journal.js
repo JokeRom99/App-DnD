@@ -23,19 +23,19 @@ export function killer(log, i) {
   return null;
 }
 
-/** Une ligne du journal, en morceaux : les noms propres sont marqués par b(). */
-function phrase(f, i, b, t) {
+/** Une ligne du journal, en morceaux : les noms propres sont marqués par b(), les dégâts et les soins par q(). */
+function phrase(f, i, b, t, q = (k, x) => x) {
   const e = f.log[i];
   const who = (u) => b(f.names?.[u]?.[0] || '?');
   const all = (l) => (l || []).map(who).join(', ');
   switch (e.k) {
     case 'dmg': {
-      const n = `${e.n || 'aucun'} dégât${s(e.n)}${typeWords(e.ty, e.n)}`;
+      const n = q('dmg', `${e.n || 'aucun'} dégât${s(e.n)}${typeWords(e.ty, e.n)}`);
       const more = [e.why && t(e.why), e.real != null && `il restait ${e.real} PV`].filter(Boolean).join(', ');
       if (e.by && e.by === e.u) return `${who(e.u)} ${e.n ? "s'inflige" : "ne s'inflige"} ${n}${more ? ` (${more})` : ''}`;
       return `${e.by ? `${who(e.by)} ${e.n ? 'inflige' : "n'inflige"} ${n} à ${who(e.u)}` : `${who(e.u)} ${e.n ? 'subit' : 'ne subit'} ${n}`}${more ? ` (${more})` : ''}`;
     }
-    case 'heal': return `${who(e.u)} récupère ${e.n} PV${e.by && e.by !== e.u ? ` grâce à ${who(e.by)}` : ''}`;
+    case 'heal': return `${who(e.u)} récupère ${q('heal', `${e.n} PV`)}${e.by && e.by !== e.u ? ` grâce à ${who(e.by)}` : ''}`;
     case 'temp': return `${who(e.u)} : ${e.n} PV temporaire${s(e.n)}`;
     case 'set': return `${who(e.u)} : PV corrigés de ${e.a} à ${e.b}`;
     case 'cond': return `${who(e.u)} : ${t(e.x)}${e.n ? `, ${e.n} round${s(e.n)}` : ''}`;
@@ -56,6 +56,7 @@ function involves(f, i, w) {
   const list = [e.u, e.by, ...(e.to || []), ...(e.us || []), e.k === 'down' && killer(f.log, i)].filter(Boolean);
   return list.some((u) => (w === 'pc' ? f.names?.[u]?.[1] === 'pc' : w === 'foe' ? f.names?.[u]?.[1] !== 'pc' : u === w));
 }
+const amount = (k, x) => `<span class="q-${k}">${esc(x)}</span>`;
 const heading = (f, e) => `Round ${e.r}${f.names?.[e.t] ? ` · tour de ${f.names[e.t][0]}` : ''}`;
 
 function plainText(f) {
@@ -88,7 +89,7 @@ export function renderJournal(app, id) {
     const h = heading(now, e);
     const title = h === head ? '' : `<h4>${esc(h)}</h4>`;
     head = h;
-    return `${title}<button type="button" class="jr-line k-${e.k}" data-i="${i}">${icon(ICON[e.k] || 'i-quill')}<span>${phrase(now, i, (x) => `<b>${esc(x)}</b>`, esc)}</span></button>`;
+    return `${title}<button type="button" class="jr-line k-${e.k}" data-i="${i}">${icon(ICON[e.k] || 'i-quill')}<span>${phrase(now, i, (x) => `<b>${esc(x)}</b>`, esc, amount)}</span></button>`;
   }).join('') || `<p class="empty">${filter || who ? 'Rien pour ce choix pour l\'instant.' : 'Rien pour l\'instant : dégâts, soins, états et morts s\'inscrivent ici tout seuls.'}</p>`}</div>
       ${log.length ? '<div class="row two jr-end"><button data-j="copy">Copier le journal</button>' + (live ? '' : '<button class="danger" data-j="del">Supprimer</button>') + '</div>' : ''}`;
   };
@@ -124,7 +125,7 @@ async function editLine(f, i, live) {
   const names = Object.entries(f.names || {});
   const r = await modal({
     title: 'Ligne du journal',
-    body: `<p>${phrase(f, i, (x) => `<b>${esc(x)}</b>`, esc)}</p>
+    body: `<p>${phrase(f, i, (x) => `<b>${esc(x)}</b>`, esc, amount)}</p>
       ${field ? `<label class="field">${e.k === 'cap' ? 'Fait par' : e.k === 'dmg' ? 'Dégâts causés par' : 'Soins donnés par'} <select name="by">${field === 'by' ? '<option value="">Non précisé</option>' : ''}${names.map(([u, [n]]) => `<option value="${u}" ${u === e[field] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       ${e.k === 'dmg' ? `<label class="field">Type de dégâts <select name="type">${typeOptions(e.ty)}</select></label>` : ''}
       <p class="hint">Retirer une ligne ne change pas les PV ni les états. Pour revenir en arrière, utilise « Annuler » dans le combat.</p>`,

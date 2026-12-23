@@ -64,7 +64,7 @@ export async function zoneDialog({ by = F.fight().turn, to = [], heal = false } 
   };
   const r = await modal({
     title: 'Plusieurs cibles',
-    body: `<div class="segmented zn-mode"><label><input type="radio" name="mode" value="dmg" ${heal ? '' : 'checked'}> Dégâts</label><label><input type="radio" name="mode" value="heal" ${heal ? 'checked' : ''}> Soins</label></div>
+    body: `<div class="segmented zn-mode"><label class="c-dmg"><input type="radio" name="mode" value="dmg" ${heal ? '' : 'checked'}> Dégâts</label><label class="c-heal"><input type="radio" name="mode" value="heal" ${heal ? 'checked' : ''}> Soins</label></div>
       <label class="field"><span class="zn-by"></span> <select name="by">${byOptions(f, by)}</select></label>
       <div class="row two zn-top"><label class="field"><span class="zn-n"></span> <input type="number" inputmode="numeric" name="n" min="0" max="9999" placeholder="Total" enterkeyhint="done"></label>
       <label class="field zn-dmg">Type <select name="type">${typeOptions()}</select></label></div>
