@@ -237,3 +237,8 @@ dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 .bt-imp { margin-bottom: .8rem; }
 .mon-form > .chosen { margin-bottom: .8rem; }
 .mon-form > .chosen .link { color: #8a2f12; }
+.pad { grid-template-columns: repeat(4, 1fr); }
+.pad .pad-x { grid-column: 4; grid-row: 1 / span 2; color: #f0c45a; border-color: #f0c45a; }
+.pad .pad-x + .pad-x { grid-row: 3 / span 2; }
+.pad-0 { grid-column: span 2; }
+@media (max-height: 700px) { .pad { gap: .3rem; } dialog.pad-dlg .pad button { min-height: 44px; } .pad-out { font-size: 2rem; } }

@@ -275,8 +275,8 @@ export async function hpDialog(c) {
     title: c.name,
     body: `<p class="pad-state">${c.hp} / ${c.max} PV${c.temp ? ` <span class="temp-in">+${c.temp} temp.</span>` : ''}</p>
       <output class="pad-out">0</output>
-      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}
-        <button type="button" data-k="half" aria-label="Diviser par deux">½</button><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>
+      <div class="pad"><button type="button" class="pad-x" data-k="twice" aria-label="Multiplier par deux">×2</button><button type="button" class="pad-x" data-k="half" aria-label="Diviser par deux">½</button>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}
+        <button type="button" class="pad-0" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>
       ${def ? `<p class="hint pad-def">${def}</p>` : ''}`,
     buttons: [{ label: 'Dégâts', danger: true, value: act('damage') }, { label: 'Soins', value: act('heal') }, { label: 'PV temporaires', value: act('temp') }, { label: '＋ État', value: { kind: 'cond' } }, { label: 'Annuler', value: null }],
     onOpen: (d) => {
@@ -285,6 +285,7 @@ export async function hpDialog(c) {
       const key = (k) => {
         if (k === 'del') n = n.slice(0, -1);
         else if (k === 'half') n = String(Math.floor(val() / 2));
+        else if (k === 'twice') n = String(Math.min(9999, val() * 2));
         else if (n.length < 4) n = String(Number(n + k));
         d.querySelector('.pad-out').textContent = val();
         d.toggleAttribute('data-dirty', val() > 0);
