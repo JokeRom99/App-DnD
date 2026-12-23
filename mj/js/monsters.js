@@ -87,16 +87,13 @@ const CR = [['0', (c) => c === 0], ['1/8', (c) => c === 0.125], ['1/4', (c) => c
 
 export const CR_TESTS = Object.fromEntries(CR);
 
-/** Réglages de mountFilters (js/filters.js) pour les monstres. */
-export function monsterFilters(extra) {
+/** Filtres, tris et ligne de liste des monstres, pour le bestiaire et l'écran de choix. */
+export function monsterFilters() {
   const byName = (a, b) => a.fr.localeCompare(b.fr, 'fr');
   return {
-    key: 'mj-monsters', items: MONSTERS, noun: ['monstre', 'monstres'], placeholder: 'Rechercher un monstre (français ou anglais)…',
     text: (m) => `${m.fr} ${m.en || ''} ${m.alt || ''} ${m.base || ''}`,
     row: (m) => `<span>${esc(m.fr)}${m.own ? ' <em class="own">perso</em>' : ''}</span><small>FP ${crText(m.cr)} · ${TYPES[m.type]} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
-    detail: statBlock,
     sorts: { name: byName, cr: (a, b) => a.cr - b.cr || byName(a, b), crd: (a, b) => b.cr - a.cr || byName(a, b) },
-    defaults: { sort: ['name'] },
     groups: [
       { id: 'sort', label: 'Trier par', one: true, options: [{ v: 'name', label: 'Nom' }, { v: 'cr', label: 'FP croissant' }, { v: 'crd', label: 'FP décroissant' }] },
       { id: 'cr', label: 'Facteur de puissance (FP)', test: (m, v) => CR.some(([k, ok]) => v.includes(k) && ok(m.cr)), options: CR.map(([k]) => ({ v: k, label: k, short: `FP ${k}` })) },
@@ -104,6 +101,5 @@ export function monsterFilters(extra) {
       { id: 'size', label: 'Taille', test: (m, v) => v.includes(m.size), options: SIZES.map(([v, label]) => ({ v, label })) },
       { id: 'leg', label: 'Particularités', test: (m, v) => v.every((x) => (x === 'leg' ? m.leg : x === 'fav' ? isFav(m.id) : x === 'own' ? m.own : /\bvol\b/.test(m.sp))), options: [...(MONSTERS.some((m) => m.own) ? [{ v: 'own', label: 'Mes monstres' }] : []), { v: 'fav', label: '★ Favoris' }, { v: 'leg', label: 'Actions légendaires' }, { v: 'fly', label: 'Vole' }] },
     ],
-    ...extra,
   };
 }
