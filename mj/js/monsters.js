@@ -52,8 +52,8 @@ const block = (title, list, intro = '') => (list?.length ? `<h4>${title}</h4>${i
 
 /** Résistances, immunités et vulnérabilités en une phrase (rappel dans la fenêtre des dégâts). */
 export function defenses(m) {
-  return [['Vulnérable', m.vul], ['Résiste', m.res], ['Immunisé', m.imm]].filter(([, l]) => l)
-    .map(([t, l]) => `<b>${t} :</b> ${esc(l)}`).join('<br>');
+  return [['vul', 'Vulnérable', '×2'], ['res', 'Résiste', '½'], ['imm', 'Immunisé', '×0']].filter(([k]) => m[k])
+    .map(([k, t, x]) => `<p class="def-${k}"><b>${t} <i>${x}</i></b> ${esc(m[k])}</p>`).join('');
 }
 
 /** Bouton « favori » d'une fiche. */

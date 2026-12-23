@@ -16,16 +16,20 @@ export function condChips(c) {
 
 const ROUNDS = [[0, 'Sans durée'], [1, '1 round'], [2, '2 rounds'], [3, '3 rounds'], [4, '4 rounds'], [5, '5 rounds'], [10, '10 rounds (1 min)']];
 
+/** États que le monstre ne peut pas subir. */
+const immunities = (c) => (c.kind === 'm' && monster(c.ref)?.ci) || [];
+
 /** Pose ou retire des états. Renvoie vrai si quelque chose a changé. */
 export async function condDialog(c) {
-  const immune = (c.kind === 'm' && monster(c.ref)?.ci) || [];
+  const immune = immunities(c);
   const r = await modal({
     title: `États de ${c.name}`,
     body: `<div class="chips">
         <label class="chip"><input type="checkbox" name="conc" ${c.conc ? 'checked' : ''}>Concentration</label>
         ${DB.conditions.map((x) => { const on = c.conds.find((k) => k.id === x.id);
-    return `<label class="chip ${immune.includes(x.id) ? 'off' : ''}"><input type="checkbox" name="c" value="${x.id}" ${on ? 'checked' : ''}>${esc(nm(x))}${immune.includes(x.id) ? ' <small>immunisé</small>' : ''}</label>`; }).join('')}
+    return `<label class="chip ${immune.includes(x.id) ? 'off' : ''}"><input type="checkbox" name="c" value="${x.id}" ${on ? 'checked' : immune.includes(x.id) ? 'disabled' : ''}>${esc(nm(x))}${immune.includes(x.id) ? ' <small>immunisé</small>' : ''}</label>`; }).join('')}
         ${c.conds.map((k, i) => (k.id ? '' : `<label class="chip"><input type="checkbox" name="o" value="${i}" checked>${esc(k.name)}</label>`)).join('')}</div>
+      ${immune.length ? `<p class="hint">En gris : ${esc(c.name)} y est immunisé.</p>` : ''}
       <label class="field cond-other">Autre effet <input name="other" placeholder="Ex. : béni, ralenti, marqué…"></label>
       <h4>Durée</h4><div class="cond-durs"></div>
       <p class="hint">Le décompte se fait à la fin du tour de ${esc(c.name)}.</p>`,
@@ -92,6 +96,7 @@ export function renderCreature(app, uid) {
         ${c.conds.map((k, i) => `<details class="rule"><summary>${esc(k.name)}${k.rounds ? ` <small>encore ${k.rounds} round${k.rounds > 1 ? 's' : ''}</small>` : ''}</summary>
           ${k.id ? paragraphs(DB.conditionById[k.id].desc) : ''}<button data-act="uncond" data-i="${i}">Retirer</button></details>`).join('')}
         ${c.conds.length || c.conc ? '' : '<p class="hint">Aucun état.</p>'}
+        ${immunities(c).length ? `<div class="immune"><b>Immunisé :</b> ${immunities(c).map((k) => DB.conditionById[k]).filter(Boolean).map((x) => `<span class="ctag">${esc(nm(x))}</span>`).join(' ')}</div>` : ''}
         <button class="block" data-act="cond">${icon('i-flame')}Changer les états</button></section>
       <section class="card"><label class="field">Note <input name="note" value="${esc(c.note)}" placeholder="Ex. : porte la clé, vise le mage…" maxlength="80"></label>
         <div class="row"><button data-act="rename">Renommer</button><button data-act="max">PV max</button><button data-act="ac">CA</button><button class="danger" data-act="del">Retirer</button></div></section>

@@ -275,10 +275,10 @@ export async function hpDialog(c) {
     title: c.name,
     body: `<p class="pad-state">${c.hp} / ${c.max} PV${c.temp ? ` <span class="temp-in">+${c.temp} temp.</span>` : ''}</p>
       <output class="pad-out">0</output>
+      ${def ? `<div class="pad-def">${def}</div>` : ''}
       <div class="pad"><button type="button" class="pad-x" data-k="twice" aria-label="Multiplier par deux">×2</button><button type="button" class="pad-x" data-k="half" aria-label="Diviser par deux">½</button>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}
-        <button type="button" class="pad-0" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>
-      ${def ? `<p class="hint pad-def">${def}</p>` : ''}`,
-    buttons: [{ label: 'Dégâts', danger: true, value: act('damage') }, { label: 'Soins', value: act('heal') }, { label: 'PV temporaires', value: act('temp') }, { label: '＋ État', value: { kind: 'cond' } }, { label: 'Annuler', value: null }],
+        <button type="button" class="pad-0" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>`,
+    buttons: [{ label: 'Dégâts', danger: true, value: act('damage') }, { label: 'Soins', value: act('heal') }, { label: 'PV temp.', value: act('temp') }, { label: '＋ État', value: { kind: 'cond' } }, { label: 'Annuler', value: null }],
     onOpen: (d) => {
       d.classList.add('pad-dlg');
       const state = d.querySelector('footer button:nth-child(4)');
