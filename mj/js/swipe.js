@@ -2,8 +2,6 @@
 import { TABS } from './nav.js';
 
 const EDGE = 24; // le bord de l'écran reste au téléphone (geste « retour »)
-const LOCK = 10; // distance avant de décider : glissement de côté, ou défilement normal
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let bySwipe = false;
 /** Vrai pendant l'affichage d'un onglet atteint en glissant : il garde alors ses filtres (le geste a pu être involontaire). */
@@ -22,51 +20,28 @@ function scrollsSideways(el) {
   return false;
 }
 
+/** Même geste que dans l'app des joueurs : l'onglet change d'un coup quand on lève le doigt, sans animation. */
 export function installSwipe() {
-  let g = null;
-  const page = () => document.querySelector('.mj-page');
-  const back = () => {
-    const el = page();
-    if (!el || !g?.on) return;
-    const from = el.style.transform;
-    el.style.transform = '';
-    if (!still()) el.animate([{ transform: from }, { transform: 'none' }], { duration: 120, easing: 'ease-out' });
-  };
+  let start = null;
   document.addEventListener('touchstart', (e) => {
-    if (e.touches.length > 1) { back(); g = null; return; }
     const t = e.touches[0];
-    const i = current();
-    g = i < 0 || document.querySelector('dialog[open]') || t.clientX < EDGE || t.clientX > innerWidth - EDGE
-      || e.target.closest?.('input, select, textarea') || scrollsSideways(e.target) ? null : { i, x: t.clientX, y: t.clientY, dx: 0, at: Date.now(), on: false };
+    const skip = e.touches.length > 1 || current() < 0 || document.querySelector('dialog[open]') || t.clientX < EDGE || t.clientX > innerWidth - EDGE
+      || e.target.closest?.('input, select, textarea') || scrollsSideways(e.target);
+    start = skip ? null : { x: t.clientX, y: t.clientY, at: Date.now() };
   }, { passive: true });
-  document.addEventListener('touchmove', (e) => {
-    if (!g) return;
-    const t = e.touches[0];
-    g.dx = t.clientX - g.x;
-    const dy = t.clientY - g.y;
-    if (!g.on) {
-      if (Math.max(Math.abs(g.dx), Math.abs(dy)) < LOCK) return;
-      if (Math.abs(g.dx) < Math.abs(dy) * 1.5) { g = null; return; }
-      g.on = true;
-    }
-    const next = TABS[g.i + (g.dx < 0 ? 1 : -1)];
-    page().style.transform = `translateX(${Math.round(g.dx * (next ? 1 : 0.15))}px)`; // au dernier onglet, la page résiste
-  }, { passive: true });
-  document.addEventListener('touchcancel', () => { back(); g = null; });
-  document.addEventListener('touchend', () => {
-    if (!g?.on) { g = null; return; }
-    const dir = g.dx < 0 ? 1 : -1;
-    const next = TABS[g.i + dir];
-    const far = Math.abs(g.dx);
-    const quick = far > 35 && far / (Date.now() - g.at) > 0.3;
-    if (!next || !(far > Math.min(70, innerWidth * 0.18) || quick)) { back(); g = null; return; }
-    g = null;
+  document.addEventListener('touchcancel', () => { start = null; });
+  document.addEventListener('touchend', (e) => {
+    if (!start) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    const quick = Date.now() - start.at < 600;
+    start = null;
+    if (!quick || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    const next = TABS[current() + (dx < 0 ? 1 : -1)];
+    if (!next) return;
     bySwipe = true;
-    // l'écran est redessiné par la navigation habituelle ; la nouvelle page entre ensuite du bon côté
-    window.addEventListener('hashchange', () => {
-      bySwipe = false;
-      if (!still()) page()?.animate([{ transform: `translateX(${dir * 25}%)` }, { transform: 'none' }], { duration: 110, easing: 'ease-out' });
-    }, { once: true });
+    window.addEventListener('hashchange', () => { bySwipe = false; }, { once: true });
     location.hash = `#/${next[0]}`;
-  });
+  }, { passive: true });
 }
