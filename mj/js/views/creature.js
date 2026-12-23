@@ -14,7 +14,7 @@ export function condChips(c) {
   return `<div class="f-conds">${c.conc ? '<span class="ctag conc">Concentration</span>' : ''}${c.conds.map((k) => `<span class="ctag">${esc(k.name)}${k.rounds ? ` · ${k.rounds} rd` : ''}</span>`).join('')}</div>`;
 }
 
-const ROUNDS = [[0, 'Sans durée'], [1, '1 round'], [2, '2'], [3, '3'], [5, '5'], [10, '10 (1 min)']];
+const ROUNDS = [[0, 'Sans durée'], [1, '1 round'], [2, '2 rounds'], [3, '3 rounds'], [4, '4 rounds'], [5, '5 rounds'], [10, '10 rounds (1 min)']];
 
 /** Pose ou retire des états. Renvoie vrai si quelque chose a changé. */
 export async function condDialog(c) {
@@ -24,27 +24,52 @@ export async function condDialog(c) {
     body: `<div class="chips">
         <label class="chip"><input type="checkbox" name="conc" ${c.conc ? 'checked' : ''}>Concentration</label>
         ${DB.conditions.map((x) => { const on = c.conds.find((k) => k.id === x.id);
-    return `<label class="chip ${immune.includes(x.id) ? 'off' : ''}"><input type="checkbox" name="c" value="${x.id}" ${on ? 'checked' : ''}>${esc(nm(x))}${immune.includes(x.id) ? ' <small>immunisé</small>' : ''}</label>`; }).join('')}</div>
+    return `<label class="chip ${immune.includes(x.id) ? 'off' : ''}"><input type="checkbox" name="c" value="${x.id}" ${on ? 'checked' : ''}>${esc(nm(x))}${immune.includes(x.id) ? ' <small>immunisé</small>' : ''}</label>`; }).join('')}
+        ${c.conds.map((k, i) => (k.id ? '' : `<label class="chip"><input type="checkbox" name="o" value="${i}" checked>${esc(k.name)}</label>`)).join('')}</div>
       <label class="field cond-other">Autre effet <input name="other" placeholder="Ex. : béni, ralenti, marqué…"></label>
-      <h4>Durée des nouveaux états</h4>
-      <div class="chips">${ROUNDS.map(([v, l]) => `<label class="chip"><input type="radio" name="r" value="${v}" ${v ? '' : 'checked'}>${l}</label>`).join('')}</div>
+      <h4>Durée</h4><div class="cond-durs"></div>
       <p class="hint">Le décompte se fait à la fin du tour de ${esc(c.name)}.</p>`,
     buttons: [{ label: 'Annuler', value: null }, { label: 'Valider', primary: true, value: (d) => {
       const fd = new FormData(d.querySelector('form'));
-      return { ids: fd.getAll('c'), conc: fd.has('conc'), other: fd.get('other').trim(), rounds: Number(fd.get('r')) };
+      const rounds = Object.fromEntries([...d.querySelectorAll('.cond-durs select')].map((s) => [s.name, Number(s.value)]));
+      return { ids: fd.getAll('c'), own: fd.getAll('o').map(Number), conc: fd.has('conc'), other: fd.get('other').trim(), rounds };
     } }],
-    onOpen: (d) => d.classList.remove('with-input'),
+    onOpen: (d) => {
+      d.classList.remove('with-input');
+      // une durée par état allumé ; ce qui est déjà choisi est gardé quand la liste change
+      const box = d.querySelector('.cond-durs');
+      const picked = {};
+      const line = (key, name, now) => {
+        const v = picked[key] ?? now ?? 0;
+        const list = ROUNDS.some(([r]) => r === v) ? ROUNDS : [...ROUNDS, [v, `encore ${v} rounds`]].sort((a, b) => a[0] - b[0]);
+        return `<label class="cond-dur"><span>${esc(name)}</span><select name="${key}">${list.map(([r, l]) => `<option value="${r}" ${r === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+      };
+      const draw = () => {
+        for (const s of box.querySelectorAll('select')) picked[s.name] = Number(s.value);
+        const other = d.querySelector('[name=other]').value.trim();
+        box.innerHTML = [...d.querySelectorAll('[name=c]:checked')].map((x) => line(x.value, nm(DB.conditionById[x.value]), c.conds.find((k) => k.id === x.value)?.rounds)).join('')
+          + [...d.querySelectorAll('[name=o]:checked')].map((x) => line(`o${x.value}`, c.conds[x.value].name, c.conds[x.value].rounds)).join('')
+          + (other ? line('other', other) : '') || '<p class="hint">Choisis un état pour régler sa durée.</p>';
+      };
+      draw();
+      d.addEventListener('input', (e) => { if (['c', 'o', 'other'].includes(e.target.name)) draw(); });
+    },
   });
   if (!r) return false;
   const lost = F.change((f) => {
     let broken = null;
     c.conc = r.conc;
-    c.conds = c.conds.filter((k) => !k.id || r.ids.includes(k.id));
+    c.conds = c.conds.filter((k, i) => {
+      const n = r.rounds[k.id || `o${i}`];
+      if (!(k.id ? r.ids.includes(k.id) : r.own.includes(i))) return false;
+      if (n !== (k.rounds || 0)) F.setRounds(f, c, k, n);
+      return true;
+    });
     for (const id of r.ids) {
       if (c.conds.some((k) => k.id === id)) continue;
-      broken = F.addCond(f, c, { id, name: nm(DB.conditionById[id]), rounds: r.rounds }) || broken;
+      broken = F.addCond(f, c, { id, name: nm(DB.conditionById[id]), rounds: r.rounds[id] }) || broken;
     }
-    if (r.other) F.addCond(f, c, { name: r.other, rounds: r.rounds });
+    if (r.other) F.addCond(f, c, { name: r.other, rounds: r.rounds.other });
     return broken;
   });
   if (lost) toast(`${c.name} perd sa concentration`);

@@ -1,5 +1,5 @@
 // Choix de capacités (traits, actions, réactions, actions légendaires) parmi celles de tous les monstres.
-import { esc } from '../../js/ui.js';
+import { esc, confirmBox } from '../../js/ui.js';
 import { MONSTERS, TYPES, CR_TESTS } from './monsters.js';
 import { QUICK, QUICK_TYPES, fold } from './picker.js';
 import { adapt, neutral, effectKey } from './adapt.js';
@@ -145,7 +145,12 @@ export function pickCaps({ list: key, title, to, have = [] }) {
 
   return new Promise((resolve) => {
     let result = null;
+    const quit = async () => {
+      if (chosen.size && !await confirmBox('Fermer sans ajouter', 'Les capacités choisies ne seront pas ajoutées.', 'Fermer', true)) return;
+      dlg.close();
+    };
     dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+    dlg.addEventListener('cancel', (e) => { if (e.target === dlg && chosen.size) { e.preventDefault(); quit(); } });
     $('[name=q]').addEventListener('input', (e) => { query = e.target.value; folds.clear(); draw(); $('.pk-scroll').scrollTop = 0; });
     $('[name=q]').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
     $('[name=fit]').addEventListener('change', (e) => { fit = e.target.checked; draw(); });
@@ -195,7 +200,7 @@ export function pickCaps({ list: key, title, to, have = [] }) {
           break;
         }
         case 'add': result = [...chosen.values()].map(shown); dlg.close(); break;
-        case 'close': dlg.close(); break;
+        case 'close': quit(); break;
         default:
       }
     });

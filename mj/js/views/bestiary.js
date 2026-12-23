@@ -4,6 +4,7 @@ import { esc, modal, toast } from '../../../js/ui.js';
 import { db, saveEncounter, newId, toggleFav, addRecent } from '../store.js';
 import * as F from '../fight.js';
 import { monster, monsterFilters, statBlock, favButton } from '../monsters.js';
+import { matches } from '../picker.js';
 import { screen, gear } from '../nav.js';
 import { monsterInits } from './combat.js';
 import { addMonster } from './encounter.js';
@@ -12,7 +13,10 @@ export function renderBestiary(app) {
   const main = screen(app, { tab: 'bestiaire', title: 'Bestiaire', actions: gear });
   main.innerHTML = '<a class="button block new-mon" href="#/monstre/nouveau">＋ Créer un monstre</a><section class="card bestiary"></section>';
   const host = main.lastElementChild;
-  mountFilters(host, monsterFilters({ readOnly: true, detail: (m) => `${favButton(m.id)}${statBlock(m)}<button type="button" class="block" data-use="${m.id}">＋ Ajouter à une rencontre</button>
+  // la liste commune aux deux applis cherche la saisie telle quelle : on la lui rend quand tous ses mots sont trouvés
+  const plain = monsterFilters().text;
+  const text = (m) => { const q = host.querySelector('[name=q]').value; return matches(plain(m), q) ? q : ''; };
+  mountFilters(host, monsterFilters({ text, readOnly: true, detail: (m) => `${favButton(m.id)}${statBlock(m)}<button type="button" class="block" data-use="${m.id}">＋ Ajouter à une rencontre</button>
     ${m.own ? `<a class="button block" href="#/monstre/${m.id}">Modifier ou supprimer</a>` : ''}<a class="button block" href="#/monstre/${m.id}/copie">Créer une variante</a>` }));
   host.addEventListener('click', (e) => {
     const f = e.target.closest('[data-fav]');

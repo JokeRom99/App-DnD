@@ -74,8 +74,7 @@ export function renderLaunch(app, id) {
   form.addEventListener('change', (e) => {
     if (!['roll', 'shared'].includes(e.target.name)) return;
     const box = form.querySelector('#m-inits');
-    box.hidden = form.elements.roll.value !== 'no';
-    box.innerHTML = box.hidden ? '' : initFields(groups.map((x) => [x.id, x.n]), form.elements.shared.checked);
+    drawInits(box, groups.map((x) => [x.id, x.n]), form.elements.shared.checked, form.elements.roll.value === 'no');
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -106,6 +105,27 @@ function initFields(list, shared) {
         <input type="number" inputmode="numeric" name="m-${id}" placeholder="Total" aria-label="Initiative de ${esc(name)}"></div>`;
     }).join('');
   }).join('');
+}
+
+/** Affiche ou retire ces cases, sans perdre ce qui est déjà saisi. */
+const typed = new WeakMap(); // cadre → { espèce : [valeurs] }
+function drawInits(box, list, shared, show) {
+  const old = typed.get(box) || {};
+  for (const [id] of list) {
+    const now = [...box.querySelectorAll(`[name="m-${id}"]`)].map((x) => x.value);
+    if (!now.length) continue;
+    // une valeur commune vaut pour toutes ; les valeurs séparées restent en mémoire si elle n'a pas changé
+    if (box.dataset.shared !== '1') old[id] = now;
+    else if (now[0] !== (old[id]?.find(Boolean) || '')) old[id] = [now[0]];
+  }
+  typed.set(box, old);
+  box.dataset.shared = shared ? '1' : '';
+  box.hidden = !show;
+  box.innerHTML = show ? initFields(list, shared) : '';
+  for (const [id] of list) {
+    const v = old[id] || [];
+    box.querySelectorAll(`[name="m-${id}"]`).forEach((x, i) => { x.value = (shared ? v.find(Boolean) : v.length === 1 ? v[0] : v[i]) || ''; });
+  }
 }
 
 /** Réponses du formulaire → options de fromMonster. */
@@ -255,6 +275,7 @@ export async function hpDialog(c) {
         else if (k === 'half') n = String(Math.floor(val() / 2));
         else if (n.length < 4) n = String(Number(n + k));
         d.querySelector('.pad-out').textContent = val();
+        d.toggleAttribute('data-dirty', val() > 0);
         state.disabled = val() > 0; // un nombre tapé doit d'abord être appliqué : il ne se perd pas en route
       };
       d.querySelector('.pad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) key(b.dataset.k); });
@@ -301,7 +322,7 @@ async function fightMenu(app) {
     renderCombat(app);
   }
   if (r === 'end') {
-    const xp = F.fight().list.filter((c) => c.kind === 'm' && F.isOut(c)).reduce((n, c) => n + (monster(c.ref)?.xp || 0), 0);
+    const xp = F.wonXp(F.fight());
     if (await confirmBox('Terminer le combat', `Le suivi sera effacé et les PV des joueurs reportés dans le groupe.${xp ? ` Monstres vaincus : ${xp.toLocaleString('fr-FR')} PX.` : ''}`, 'Terminer', true)) {
       F.endFight();
       renderCombat(app);
@@ -361,9 +382,8 @@ export async function monsterInits(list) {
         if (!['roll', 'shared'].includes(e.target.name)) return;
         add.disabled = !form.elements.roll.value;
         const box = d.querySelector('#m-inits');
-        box.hidden = form.elements.roll.value !== 'no';
         const sh = form.elements.shared;
-        box.innerHTML = box.hidden ? '' : initFields(list, sh.type === 'hidden' || sh.checked);
+        drawInits(box, list, sh.type === 'hidden' || sh.checked, form.elements.roll.value === 'no');
       });
     },
   });

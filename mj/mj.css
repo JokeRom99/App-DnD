@@ -201,3 +201,5 @@ dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 #mu-text[hidden] { display: none; }
 /* recouvre aussi les marges : le fond d'une ligne choisie va jusqu'au bord */
 .caps-dlg .pk-sec, .cap-fam.open > .cap-stick { box-shadow: .7rem 0 #1e110d, -.7rem 0 #1e110d; }
+.cond-dur { display: grid; grid-template-columns: 1fr minmax(9rem, auto); gap: .6rem; align-items: center; margin: .35rem 0; }
+.cond-dur span { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }

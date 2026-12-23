@@ -62,4 +62,8 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}); });
 }
 
+// Une fenêtre où l'on a commencé à saisir ne se ferme pas en touchant à côté : il faut choisir un bouton
+document.addEventListener('input', (e) => { e.target.closest?.('dialog.modal')?.setAttribute('data-dirty', ''); });
+document.addEventListener('click', (e) => { if (e.target.matches?.('dialog.modal[data-dirty]')) e.stopPropagation(); }, true);
+
 start();

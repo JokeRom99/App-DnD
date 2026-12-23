@@ -2,9 +2,8 @@
 import { DB, nm } from '../../../js/data.js';
 import { esc, paragraphs } from '../../../js/ui.js';
 import { REFERENCE } from '../reference.js';
+import { fold } from '../picker.js';
 import { screen, gear } from '../nav.js';
-
-const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export function renderRules(app) {
   const main = screen(app, { tab: 'regles', title: 'Écran du MJ', actions: gear });

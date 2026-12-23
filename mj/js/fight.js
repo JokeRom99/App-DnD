@@ -18,6 +18,8 @@ export function roll(formula) {
 
 export const fight = () => db().fight;
 export const creature = (uid) => fight()?.list.find((c) => c.uid === uid) || null;
+/** Ce personnage dans le combat en cours, ou null : pendant un combat, ses PV à jour sont là. */
+export const inFight = (p) => fight()?.list.find((c) => c.kind === 'pc' && c.ref === p.id) || null;
 export const isOut = (c) => c.kind !== 'pc' && c.hp <= 0;
 
 // Annulation : les derniers états du combat, tant que l'app reste ouverte.
@@ -110,7 +112,13 @@ export function setInit(f, c, init) {
   if (f.moved === false) f.turn = f.list[0].uid;
 }
 
+const xpOf = (c) => (c.kind === 'm' && isOut(c) ? monster(c.ref)?.xp || 0 : 0);
+/** PX des monstres vaincus, y compris ceux déjà retirés de la liste. */
+export const wonXp = (f) => (f.xp || 0) + f.list.reduce((n, c) => n + xpOf(c), 0);
+
 export function removeCreature(f, uid) {
+  const gone = f.list.find((c) => c.uid === uid);
+  if (gone) f.xp = (f.xp || 0) + xpOf(gone);
   if (f.turn === uid) {
     const i = f.list.findIndex((c) => c.uid === uid);
     const order = [...f.list.slice(i + 1), ...f.list.slice(0, i)];
@@ -168,6 +176,12 @@ export function addCond(f, c, k) {
   // Neutralisé, paralysé, pétrifié, étourdi, inconscient : la concentration est rompue
   if (c.conc && ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'].includes(k.id)) { c.conc = false; return 'lost'; }
   return null;
+}
+
+/** Change la durée d'un état déjà posé (0 = sans durée). */
+export function setRounds(f, c, k, rounds) {
+  k.rounds = rounds;
+  if (rounds && f.turn === c.uid) k.fresh = true; else delete k.fresh;
 }
 
 /** Bonus au jet de sauvegarde de Constitution. */

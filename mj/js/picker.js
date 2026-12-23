@@ -4,7 +4,10 @@ import { db, isFav, toggleFav, addRecent } from './store.js';
 import { MONSTERS, monster, monsterFilters, statBlock, favButton } from './monsters.js';
 
 const MAX = 50;
-export const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Pour chercher : sans accents ni majuscules, apostrophes et œ ramenés à une seule forme. */
+export const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’‘ʼ´`]/g, "'").replace(/œ/g, 'oe');
+/** Vrai si tous les mots cherchés sont dans le texte, dans n'importe quel ordre. */
+export const matches = (text, query) => { const t = fold(text); return fold(query).split(/\s+/).every((w) => t.includes(w)); };
 // Tranches de FP : chacune allume plusieurs boutons du filtre détaillé
 export const QUICK = [['FP 0 à 1', ['0', '1/8', '1/4', '1/2', '1']], ['FP 2 à 4', ['2', '3', '4']], ['FP 5 à 10', ['5', '6 à 10']], ['FP 11 et +', ['11 à 16', '17 et +']]];
 export const QUICK_TYPES = ['humanoid', 'undead', 'beast', 'monstrosity', 'fiend', 'dragon', 'giant'];
