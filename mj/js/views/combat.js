@@ -201,7 +201,7 @@ function row(c, turn) {
     <div class="f-main">
       <button class="f-init ${c.init === null ? 'miss' : ''}" data-act="init" aria-label="Initiative de ${esc(c.name)} : ${c.init ?? 'à compléter'}">${c.init ?? '?'}</button>
       <div class="f-id"><a class="f-name" href="#/combat/${c.uid}"><b>${esc(c.name)}</b></a>
-      <div class="f-line"><small class="f-ac">CA <b>${c.ac}</b></small>
+      <div class="f-line"><span class="f-ac" role="img" aria-label="Classe d'armure ${c.ac}"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l17 6c0 17-5 28-17 36C8 36 3 25 3 8z"/></svg><b>${c.ac}</b></span>
       <button class="f-step" data-act="less" aria-label="Retirer 1 PV à ${esc(c.name)}" ${c.hp <= 0 && !c.temp ? 'disabled' : ''}>−</button>
       <button class="f-hp" data-act="hp" aria-label="PV de ${esc(c.name)} : ${c.hp} sur ${c.max}">${out ? '<b>Vaincu</b>' : c.hp <= 0 ? '<b class="down">À terre</b>'
     : `<span><b>${c.hp}</b>/${c.max}</span>`}${c.temp ? `<small class="temp">+${c.temp} temp.</small>` : ''}<i class="f-bar"><i style="width:${pct}%" class="${pct <= 25 ? 'low' : pct <= 50 ? 'mid' : ''}"></i></i></button>

@@ -135,11 +135,13 @@ dialog.picker[open] { display: flex; flex-direction: column; }
 .f-id { flex: 1; min-width: 0; }
 .f-id .f-name { display: block; padding: .2rem 0 .35rem; }
 .f-line { display: flex; align-items: center; gap: .35rem; }
-.f-ac { flex: 0 0 3.4rem; white-space: nowrap; }
-.f-ac b { font-size: 1.05rem; color: #f3e6cf; }
+.f-ac { flex: 0 0 42px; height: 48px; margin-right: .3rem; display: grid; place-items: center; }
+.f-ac > * { grid-area: 1 / 1; }
+.f-ac svg { width: 42px; height: 48px; fill: #3b2215; stroke: #c98a35; stroke-width: 2; stroke-linejoin: round; }
+.f-ac b { font: 700 1.25rem/1 'Cinzel', serif; color: #f7e2b5; padding-bottom: 5px; }
 .f-hp { flex: 1; min-width: 0; min-height: 46px; padding-inline: .3rem; white-space: nowrap; }
 .f-step { flex: 0 0 48px; min-height: 46px; padding: 0; font-size: 1.5rem; font-weight: 700; }
-@media (max-width: 350px) { .f-main { gap: .15rem; } .f-init { flex-basis: 2rem; } .f-line { gap: .25rem; } .f-ac { flex-basis: 3rem; } .f-step { flex-basis: 42px; } }
+@media (max-width: 350px) { .f-main { gap: .15rem; } .f-init { flex-basis: 2rem; } .f-line { gap: .25rem; } .f-ac { margin-right: .1rem; } .f-step { flex-basis: 42px; } }
 dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 .f-note { margin: 0; padding: 0 .6rem .45rem 3rem; font-size: .85rem; color: #c9a77a; }
 .init-miss { margin: 0 0 .6rem; border: 1px dashed #e0662c; color: #ffb27a; }
