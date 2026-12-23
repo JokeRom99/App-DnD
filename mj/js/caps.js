@@ -66,13 +66,13 @@ export function pickCaps({ list: key, title, to, have = [] }) {
   };
   // « Souffle de feu (recharge 5–6) » et « (recharge 6) » vont ensemble
   const base = (g) => g[0].cap[0].replace(/ ?\(.*$/, '');
-  // force d'une version : dégâts moyens annoncés, puis FP du monstre le plus faible qui l'a
+  // force d'une version : dégâts moyens annoncés, puis FP du monstre le plus puissant qui l'a
   const force = (cap) => {
     const { main } = facts(...cap);
     return main ? main.split(' + ').reduce((t, x) => t + (parseInt(x.replace(/^\D+/, ''), 10) || 0), 0) : Number(/(\d+) \(\d+d\d+/.exec(cap[1])?.[1] || 0);
   };
   const power = (g) => { const [x] = g; const k = fit ? 'pNew' : 'pCap'; return (x[k] ??= force(shown(x))); };
-  const cr = (g) => Math.min(...g.map((x) => x.m.cr));
+  const cr = (g) => Math.max(...g.map((x) => x.m.cr));
   let groups = [];
   const picked = (g) => g.some((x) => chosen.has(x.key));
   const from = (g) => (g.length > 3 ? `${g.slice(0, 2).map((x) => x.m.fr).join(', ')} et ${g.length - 2} autres` : g.map((x) => x.m.fr).join(', '));
@@ -120,7 +120,7 @@ export function pickCaps({ list: key, title, to, have = [] }) {
     }));
     const fams = new Map();
     for (const g of groups) { const n = base(g); if (fams.has(n)) fams.get(n).push(g); else fams.set(n, [g]); }
-    for (const l of fams.values()) l.sort((a, b) => power(a) - power(b) || cr(a) - cr(b));
+    for (const l of fams.values()) l.sort((a, b) => power(b) - power(a) || cr(b) - cr(a)); // de la plus forte à la plus faible
     // ce qui est dans le nom passe avant ce qui n'est que dans le texte
     const far = ([n]) => (words.length && !words.some((w) => fold(n).includes(w)) ? 1 : 0);
     const list = [...fams].sort((a, b) => far(a) - far(b) || a[0].localeCompare(b[0], 'fr'));
