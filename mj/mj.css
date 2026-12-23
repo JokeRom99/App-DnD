@@ -311,3 +311,6 @@ dialog.zone-dlg, dialog.zone-dlg form { max-height: 94dvh; }
 [hidden].zn, [hidden].zn-dmg { display: none; }
 .zn-mode label { flex: 1; } .zone-dlg.healing .zn-top { grid-template-columns: 1fr; }
 .healing .zn-name output { color: #8fd69a; } .healing .zn.on { border-color: #6fbf73; background: #14261a; }
+/* Glisser de côté change d'onglet : le navigateur ne garde que le défilement vertical et le zoom */
+body { touch-action: pan-y pinch-zoom; overflow-x: clip; }
+.pk-quick, .st-scroll { touch-action: pan-x pan-y; }

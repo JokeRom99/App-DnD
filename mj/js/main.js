@@ -1,6 +1,7 @@
 // Point d'entrée de l'app MJ : chargement des données et navigation entre les écrans.
 import { loadData } from '../../js/data.js';
 import { installSprite } from '../../js/art.js';
+import { installSwipe } from './swipe.js';
 import { loadMonsters } from './monsters.js';
 import { renderCombat, renderLaunch } from './views/combat.js';
 import { renderJournal } from './views/journal.js';
@@ -54,6 +55,7 @@ async function start() {
   }
   window.addEventListener('hashchange', route);
   route();
+  installSwipe();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 }
 

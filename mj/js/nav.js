@@ -3,7 +3,7 @@ import { icon } from '../../js/art.js';
 import { esc } from '../../js/ui.js';
 import { fight } from './fight.js';
 
-const TABS = [['combat', 'Combat', 'i-sword'], ['groupe', 'Groupe', 'i-shield'], ['bestiaire', 'Bestiaire', 'i-flame'], ['regles', 'Règles', 'i-book']];
+export const TABS = [['combat', 'Combat', 'i-sword'], ['groupe', 'Groupe', 'i-shield'], ['bestiaire', 'Bestiaire', 'i-flame'], ['regles', 'Règles', 'i-book']];
 
 /** Dessine l'écran et renvoie son <main>. opts : { tab, title, sub, back, actions, bar } (actions et bar : HTML). */
 export function screen(app, { tab, title, sub = '', back = '', actions = '', bar = '' }) {

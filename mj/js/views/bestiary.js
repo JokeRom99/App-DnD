@@ -5,10 +5,11 @@ import * as F from '../fight.js';
 import { MONSTERS, monster, monsterFilters, statBlock } from '../monsters.js';
 import { QUICK, QUICK_TYPES, matches } from '../picker.js';
 import { screen, gear } from '../nav.js';
+import { arrivedBySwipe } from '../swipe.js';
 import { monsterInits } from './combat.js';
 import { addMonster } from './encounter.js';
 
-// Gardé tant que l'app est ouverte : en revenant d'une fiche, on retrouve la même liste au même endroit ; depuis un autre onglet, on repart d'une liste neuve (seul le tri reste)
+// Gardé tant que l'app est ouverte : en revenant d'une fiche ou en glissant, on retrouve la même liste au même endroit ; par les boutons du bas, on repart d'une liste neuve (seul le tri reste)
 const st = { tab: '', query: '', sel: { sort: ['name'], cr: [], type: [], size: [], leg: [], env: [], pla: [] }, panel: false, opened: new Set(), y: 0 };
 window.addEventListener('scroll', () => { if (document.querySelector('.bt-list')) st.y = window.scrollY; }, { passive: true });
 
@@ -24,7 +25,7 @@ export function renderBestiary(app) {
   const groups = cfg.groups.map((g) => (g.id === 'leg' ? { ...g, options: g.options.filter((o) => !['own', 'fav'].includes(o.v)) } : g));
   const { sel } = st;
   const clear = () => { Object.assign(sel, { cr: [], type: [], size: [], leg: [], env: [], pla: [] }); st.query = ''; };
-  if (!fromSheet) { clear(); Object.assign(st, { tab: '', panel: false, y: 0 }); st.opened.clear(); }
+  if (!fromSheet && !arrivedBySwipe()) { clear(); Object.assign(st, { tab: '', panel: false, y: 0 }); st.opened.clear(); }
   const types = [...groups.find((g) => g.id === 'type').options].sort((a, b) => (QUICK_TYPES.indexOf(a.v) + 99) % 99 - (QUICK_TYPES.indexOf(b.v) + 99) % 99);
   const chip = (g, o) => `<button type="button" class="chip" data-g="${g}" data-v="${esc(o.v)}">${esc(o.label)}</button>`;
   main.innerHTML = `
