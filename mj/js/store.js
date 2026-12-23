@@ -2,7 +2,7 @@
 import { newId } from '../../js/store.js';
 
 const KEY = 'dndmj.v1';
-const empty = () => ({ players: [], encounters: [], fight: null, favs: [], recent: [], custom: [] });
+const empty = () => ({ players: [], encounters: [], fight: null, favs: [], recent: [], custom: [], logs: [] });
 let data = null;
 
 export function db() {
@@ -89,6 +89,7 @@ export function readBackup(text) {
   if (f?.app !== 'dnd-mj' || !Array.isArray(f.data?.players) || !Array.isArray(f.data?.encounters)) throw new Error('Fichier non reconnu');
   const d = { ...empty(), ...f.data };
   if (!Array.isArray(d.custom)) d.custom = [];
+  if (!Array.isArray(d.logs)) d.logs = [];
   return d;
 }
 export function restoreAll(d) { data = d; save(); }

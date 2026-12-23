@@ -7,6 +7,7 @@ import { monster, statBlock, defenses } from '../monsters.js';
 import { pickMonsters } from '../picker.js';
 import { screen, gear } from '../nav.js';
 import { condChips, condDialog } from './creature.js';
+import { capDialog } from './journal.js';
 import { playerSheet } from './group.js';
 
 export function renderCombat(app) {
@@ -20,6 +21,7 @@ export function renderCombat(app) {
     ${list.length ? `<ul class="char-list">${list.map(card).join('')}</ul>` : '<p class="empty">Prépare tes rencontres avant la séance, puis lance le combat d\'un bouton.</p>'}
     <button class="primary block" id="new">＋ Préparer une rencontre</button>
     <a class="button block" href="#/lancer">${icon('i-sword')}Combat improvisé</a>
+    ${db().logs.length ? `<details class="rule jr-old"><summary>Journaux des derniers combats</summary>${db().logs.map((x) => `<a class="button block" href="#/journal/${x.id}">${esc(x.name)} <small>${new Date(x.endedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</small></a>`).join('')}</details>` : ''}
     ${db().players.length ? '' : '<p class="hint confirm-hint">Pense à ajouter tes joueurs dans l\'onglet <a href="#/groupe">Groupe</a>.</p>'}
   </section>`;
   main.querySelector('#new').addEventListener('click', () => {
@@ -167,7 +169,7 @@ async function keepAwake() {
     wake.addEventListener('release', () => { wake = null; });
   } catch { wake = null; }
 }
-const onCombat = () => F.fight() && /^#?\/?(combat.*)?$/.test(location.hash);
+const onCombat = () => F.fight() && /^#?\/?(combat.*|journal)?$/.test(location.hash);
 document.addEventListener('visibilitychange', () => { if (onCombat()) keepAwake(); });
 window.addEventListener('hashchange', () => { if (!onCombat()) { wake?.release(); wake = null; } });
 
@@ -181,7 +183,7 @@ function renderFight(app) {
   const main = screen(app, {
     tab: 'combat', title: F.fight().name, sub: ' ',
     actions: '<button class="icon-btn" id="add" aria-label="Ajouter au combat">＋</button><button class="icon-btn" id="menu" aria-label="Menu du combat">⋮</button>',
-    bar: `<div class="turn-bar"><button id="undo" aria-label="Annuler la dernière action">↶ Annuler</button><button id="next" class="primary">Suivant ▶</button></div>`,
+    bar: `<div class="turn-bar"><button id="undo" aria-label="Annuler la dernière action">↶ <span>Annuler</span></button><a class="button" id="journal" href="#/journal">${icon('i-quill')}Journal</a><button id="next" class="primary">Suivant ▶</button></div>`,
   });
   keepAwake();
   const draw = () => {
@@ -215,6 +217,7 @@ function renderFight(app) {
     if (!b) return;
     if (b.dataset.act === 'inits') { if (await editInit(F.fight().list.filter((x) => x.init === null))) draw(); return; }
     const c = F.creature(b.closest('[data-uid]').dataset.uid);
+    if (b.dataset.act === 'cap') { if (await capDialog(c.uid)) draw(); return; }
     if (b.dataset.act === 'init') { if (await editInit([c])) draw(); }
     if (b.dataset.act === 'less' || b.dataset.act === 'more') { step(c, b.dataset.act === 'less' ? -1 : 1); draw(); if (F.isOut(c)) quiet = Date.now() + 700; }
     if (b.dataset.act === 'hp') { if (await hpDialog(c)) draw(); }
@@ -241,6 +244,7 @@ function row(c, turn) {
     </div>
     ${c.note ? `<p class="f-note">${esc(c.note)}</p>` : ''}
     ${condChips(c)}
+    ${turn ? `<button class="cap-btn ${m || c.kind === 'pc' ? '' : 'alone'}" data-act="cap">＋ Sort / capacité</button>` : ''}
     ${turn && (m || c.kind === 'pc') ? `<details class="cur-sheet" ${showSheet ? 'open' : ''}><summary>${m ? 'Actions et fiche' : 'Fiche du joueur'}</summary>${m ? statBlock(m) : playerSheet(c.ref)}</details>` : ''}
   </li>`;
 }
@@ -249,7 +253,7 @@ function row(c, turn) {
 const taps = new Map();
 /** Retire ou rend 1 PV depuis la liste. */
 function step(c, d) {
-  const conc = F.change(() => (d < 0 ? F.damage(c, 1) : F.heal(c, 1)), `pv-${c.uid}`);
+  const conc = F.change(() => (d < 0 ? F.damage(c, 1, true) : F.heal(c, 1, true)), `pv-${c.uid}`);
   const t = taps.get(c.uid);
   clearTimeout(t?.timer);
   if (conc === 'lost') { taps.delete(c.uid); toast(`${c.name} perd sa concentration`); return; }
@@ -336,7 +340,7 @@ async function fightMenu(app) {
   }
   if (r === 'end') {
     const xp = F.wonXp(F.fight());
-    if (await confirmBox('Terminer le combat', `Le suivi sera effacé et les PV des joueurs reportés dans le groupe.${xp ? ` Monstres vaincus : ${xp.toLocaleString('fr-FR')} PX.` : ''}`, 'Terminer', true)) {
+    if (await confirmBox('Terminer le combat', `Les PV des joueurs seront reportés dans le groupe. Le journal restera consultable dans l'onglet Combat.${xp ? ` Monstres vaincus : ${xp.toLocaleString('fr-FR')} PX.` : ''}`, 'Terminer', true)) {
       F.endFight();
       renderCombat(app);
     }

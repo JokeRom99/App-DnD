@@ -28,14 +28,76 @@ export const canUndo = () => past.length > 0;
 export const clearUndo = () => { past.length = 0; };
 let lastKey = null;
 let lastAt = 0;
+// --- Journal : une ligne par événement, rangée avec le combat (« Annuler » la retire donc aussi) ---
+const MAX_LOG = 600;
+const touched = new Set(); // créatures dont les PV viennent d'être notés
+/** Ajoute une ligne au journal. e : { k: genre, u: créature, by: auteur, … } ; r et t : round et créature dont c'est le tour. */
+export function log(e) {
+  const f = fight();
+  if (!f) return;
+  f.log ??= [];
+  f.log.push({ r: f.round, t: f.turn, ...e });
+  if (f.log.length > MAX_LOG) f.log.shift();
+}
+/** Auteur probable : la créature dont c'est le tour, si elle est de l'autre camp (dégâts) ou du même (soins). */
+function author(c, ally) {
+  const cur = creature(fight()?.turn);
+  if (!cur) return null;
+  if (cur === c) return ally ? c.uid : null;
+  return (cur.kind === c.kind) === ally || cur.kind === 'x' || c.kind === 'x' ? cur.uid : null;
+}
+function logHp(c, k, n, real, tap) {
+  const f = fight();
+  if (!f?.list.includes(c)) return;
+  touched.add(c.uid);
+  const last = f.log?.[f.log.length - 1];
+  // des appuis répétés sur − et + ne font qu'une ligne, avec le total
+  if (tap && last?.at && last.u === c.uid && last.t === f.turn && last.r === f.round && Date.now() - last.at < 8000) {
+    const sum = (last.k === 'dmg' ? -last.n : last.n) + (k === 'dmg' ? -n : n);
+    f.log.pop();
+    if (!sum) return;
+    if ((sum < 0) === (last.k === 'dmg')) { log({ ...last, n: Math.abs(sum), at: Date.now() }); return; }
+    log({ k: sum < 0 ? 'dmg' : 'heal', u: c.uid, n: Math.abs(sum), by: author(c, sum > 0), at: Date.now() });
+    return;
+  }
+  log({ k, u: c.uid, n, by: author(c, k === 'heal'), ...(real < n && { real }), ...(tap && { at: Date.now() }) });
+}
+const naming = (f) => { f.names ??= {}; for (const c of f.list) f.names[c.uid] = [c.name, c.kind]; };
+/** Compare le combat avant et après un changement, et note ce qui n'a pas encore de ligne. */
+function track(b, f) {
+  const at = { r: b.round, t: b.turn };
+  const old = Object.fromEntries(b.list.map((c) => [c.uid, c]));
+  f.names ??= Object.fromEntries(b.list.map((c) => [c.uid, [c.name, c.kind]]));
+  naming(f);
+  const key = (k) => k.id || k.name;
+  for (const c of f.list) {
+    const o = old[c.uid];
+    if (!o) continue;
+    if (o.hp !== c.hp && !touched.has(c.uid)) log({ ...at, k: 'set', u: c.uid, a: o.hp, b: c.hp });
+    if (c.temp > o.temp) log({ ...at, k: 'temp', u: c.uid, n: c.temp });
+    if (o.hp > 0 && c.hp <= 0) log({ ...at, k: 'down', u: c.uid });
+    if (o.hp <= 0 && c.hp > 0) log({ ...at, k: 'up', u: c.uid });
+    for (const k of o.conds) if (!c.conds.some((x) => key(x) === key(k))) log({ ...at, k: 'uncond', u: c.uid, x: k.name, ...(b.turn !== f.turn || b.round !== f.round ? { end: 1 } : {}) });
+    for (const k of c.conds) if (!o.conds.some((x) => key(x) === key(k))) log({ ...at, k: 'cond', u: c.uid, x: k.name, ...(k.rounds && { n: k.rounds }) });
+    if (!o.conc !== !c.conc) log({ ...at, k: c.conc ? 'conc' : 'unconc', u: c.uid });
+  }
+  const added = f.list.filter((c) => !old[c.uid]).map((c) => c.uid);
+  const gone = b.list.filter((c) => !f.list.some((x) => x.uid === c.uid)).map((c) => c.uid);
+  if (added.length) log({ ...at, k: 'add', us: added });
+  if (gone.length) log({ ...at, k: 'del', us: gone });
+}
+
 /** Applique un changement au combat, l'enregistre, et permet de l'annuler. Des changements rapprochés de même `key` s'annulent d'un coup. */
 export function change(fn, key = null) {
   const now = Date.now();
-  if (!key || key !== lastKey || now - lastAt > 1500 || !past.length) past.push(JSON.stringify(fight()));
+  const before = JSON.stringify(fight());
+  touched.clear();
+  if (!key || key !== lastKey || now - lastAt > 1500 || !past.length) past.push(before);
   lastKey = key;
   lastAt = now;
   if (past.length > 30) past.shift();
   const r = fn(fight());
+  if (fight()) track(JSON.parse(before), fight());
   save();
   return r;
 }
@@ -81,15 +143,18 @@ export function fromCustom({ name, ac, hp, init }) {
 
 export function startFight(name, list, notes = '') {
   past.length = 0;
-  const f = { id: newId(), name, round: 1, turn: null, moved: false, list, notes, startedAt: new Date().toISOString() };
+  const f = { id: newId(), name, round: 1, turn: null, moved: false, list, notes, log: [], startedAt: new Date().toISOString() };
+  naming(f);
   sortList(f);
   f.turn = f.list[0]?.uid || null;
   db().fight = f;
   save();
 }
 
-/** Fin du combat : les PV des joueurs sont reportés sur leur fiche du groupe. */
+/** Fin du combat : les PV des joueurs sont reportés sur leur fiche du groupe, et le journal est gardé (les cinq derniers combats). */
 export function endFight() {
+  const f = fight();
+  if (f?.log?.length) db().logs = [{ id: f.id, name: f.name, round: f.round, xp: wonXp(f), endedAt: new Date().toISOString(), log: f.log, names: f.names }, ...db().logs].slice(0, 5);
   for (const c of fight()?.list || []) {
     const p = c.kind === 'pc' && getPlayer(c.ref);
     if (p) p.hp = c.hp;
@@ -158,8 +223,9 @@ export function nextTurn(f) {
 }
 
 /** Dégâts (PV temporaires d'abord). Renvoie le DD du jet de concentration à faire, 'lost' si elle est rompue d'office, sinon null. */
-export function damage(c, n) {
+export function damage(c, n, tap = false) {
   if (n <= 0) return null;
+  logHp(c, 'dmg', n, Math.min(n, c.hp + c.temp), tap);
   const t = Math.min(c.temp, n);
   c.temp -= t;
   c.hp = Math.max(0, c.hp - (n - t));
@@ -167,7 +233,11 @@ export function damage(c, n) {
   if (c.hp === 0) { c.conc = false; return 'lost'; }
   return Math.max(10, Math.floor(n / 2));
 }
-export function heal(c, n) { c.hp = Math.min(c.max, c.hp + n); }
+export function heal(c, n, tap = false) {
+  const real = Math.min(c.max - c.hp, n);
+  if (real > 0) logHp(c, 'heal', real, real, tap);
+  c.hp = Math.min(c.max, c.hp + n);
+}
 
 /** Pose un état (ou remplace sa durée). `rounds` : 0 = sans durée. */
 export function addCond(f, c, k) {
