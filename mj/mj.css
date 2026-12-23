@@ -181,3 +181,18 @@ dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 .cap-vers .pk-row:last-child { border-bottom: 0; }
 .cap-vers .pk-row.on { box-shadow: .7rem 0 0 #3a160b; }
 .cap-dmg { font-style: normal; color: #f7e2b5; }
+.cap-common { margin: 0; padding: .1rem 0 .6rem; font-size: .88rem; line-height: 1.4; color: #c9a77a; border-bottom: 1px solid #5a3a18; }
+.cap-common b { color: #f0c45a; font-weight: 700; }
+.pk-name .cap-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: .3rem 0 .2rem; }
+.cap-tags i { display: block; padding: .1rem .5rem; border: 1px solid #8c5a22; border-radius: 99px; font: normal .85rem/1.4 'Alegreya', serif; color: #f0d9ae; }
+.cap-note { display: block; font-weight: normal; font-size: .9rem; line-height: 1.35; color: #e2cfae; }
+.pk-name .cap-txt.ver.cut { display: none; }
+.cap-txt.ver { display: block; padding: .4rem .6rem; background: rgb(0 0 0 / .25); border-radius: 6px; }
+
+/* Attaques multiples, composées avec les attaques du monstre */
+.mu-row { display: grid; grid-template-columns: 1fr 48px 2rem 48px; gap: .4rem; align-items: center; padding: .35rem 0; }
+.mu-row > span { min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.mu-row small { display: block; font-weight: normal; color: #c9a77a; }
+.mu-row button { min-height: 48px; padding: 0; font-size: 1.5rem; font-weight: 700; }
+.mu-row b { text-align: center; font-size: 1.2rem; }
+#mu-text[hidden] { display: none; }

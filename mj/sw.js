@@ -17,7 +17,7 @@ const FILES = [
   'js/nav.js',
   'js/picker.js',
   'js/caps.js',
-  'js/adapt.js',
+  'js/adapt.js', 'js/facts.js', 'js/multi.js',
   'js/lib/jsQR.js',
   'js/views/combat.js',
   'js/views/creature.js',

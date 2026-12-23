@@ -6,6 +6,7 @@ import { db, newId, saveMonster, removeMonster, drafts, toggleFav } from '../sto
 import * as F from '../fight.js';
 import { ABBR, SIZES, TYPES, CRS, xpOf, profOf, monster, refreshMonsters, statBlock, favButton } from '../monsters.js';
 import { pickCaps } from '../caps.js';
+import { isMulti, isAttack, compose, counts, simple, subjectOf, multiRows } from '../multi.js';
 import { screen } from '../nav.js';
 import { useMonster } from './bestiary.js';
 
@@ -74,6 +75,7 @@ export function renderMonsterEdit(app, mode, id) {
 
   const draw = () => {
     const m = src;
+    const multi = m.act?.find(isMulti);
     main.innerHTML = `<form class="mon-form" autocomplete="off">
       ${drafts.get(key) ? '<p class="chosen">Brouillon repris là où tu l\'avais laissé. <button type="button" class="link" data-e="discard">Repartir de zéro</button></p>' : ''}
       ${mode === 'nouveau' ? '<p class="hint">Plus rapide : dans le Bestiaire, ouvre un monstre qui ressemble au tien et touche « Créer une variante ».</p>' : ''}
@@ -99,16 +101,43 @@ export function renderMonsterEdit(app, mode, id) {
         <h4>Immunisé contre les états</h4>
         <div class="chips">${DB.conditions.map((x) => `<label class="chip"><input type="checkbox" name="ci" value="${x.id}" ${m.ci?.includes(x.id) ? 'checked' : ''}>${esc(nm(x))}</label>`).join('')}</div></details></section>
       ${LISTS.filter(([k, , add]) => add || m[k]?.length).map(([k, title, add]) => `<section class="card"><h3>${title}</h3>
-        <div class="caps" data-caps="${k}">${(m[k] || []).map((x) => item(k, x)).join('')}</div>
+        <div class="caps" data-caps="${k}">${(m[k] || []).filter((x) => x !== multi).map((x) => item(k, x)).join('')}</div>
         ${add ? `<button type="button" class="block cap-from" data-e="pick" data-k="${k}">Choisir parmi les monstres existants</button>` : ''}
         ${k === 'act' ? '<button type="button" class="block" data-e="attack">＋ Créer une attaque</button>' : ''}
         ${add ? `<button type="button" class="block" data-e="add" data-k="${k}">＋ Écrire ${add}</button>` : ''}</section>`).join('')}
+      <section class="card"><h3>Attaques multiples</h3>
+        <input type="hidden" name="multi-n" value="${esc(multi?.[0] || 'Attaques multiples')}">
+        <p class="hint" id="mu-hint"></p><div id="mu-rows"></div>
+        <label class="field" id="mu-text">Texte de l'action <textarea name="multi" rows="3" placeholder="Ex. : Le monstre effectue deux attaques : une de Morsure et une de Griffes.">${esc(multi?.[1] || '')}</textarea></label></section>
       <label class="field">Notes <textarea name="info" rows="3" placeholder="Tactique, histoire, butin…">${esc(m.info || '')}</textarea></label>
       <button class="primary block">Enregistrer</button></form>`;
+    known = null;
+    drawMulti();
     hints();
   };
   const form = () => main.querySelector('form');
   const int = (v, def) => { const i = parseInt(v, 10); return Number.isNaN(i) ? def : i; };
+
+  // Attaques multiples : ce que le monstre fait à son tour, composé avec ses attaques
+  let known = null; // [ligne de la capacité, nom, nombre], dans l'ordre du formulaire
+  const attacks = () => [...form().querySelectorAll('[data-list="act"]')].map((el) => [el, el.querySelector('.cap-n').value.trim(), el.querySelector('.cap-d').value]).filter(([, n, d]) => isAttack([n, d]));
+  const pairs = () => known.map(([, n, c]) => [n, c]);
+  const drawMulti = () => {
+    const box = form().elements.multi;
+    const now = attacks();
+    if (!known) { const c = counts(box.value, now.map(([, n]) => n)); known = now.map(([el, n], i) => [el, n, c[i]]); }
+    else {
+      const next = now.map(([el, n]) => [el, n, known.find(([x]) => x === el)?.[2] || 0]);
+      const same = next.length === known.length && next.every(([el, n], i) => el === known[i][0] && n === known[i][1]);
+      // une attaque renommée ou retirée se répercute dans la phrase, sauf si elle a été écrite à la main
+      const redo = !same && box.value.trim() && simple(box.value, pairs());
+      known = next;
+      if (redo) box.value = compose(pairs(), subjectOf(box.value));
+    }
+    main.querySelector('#mu-hint').textContent = known.reduce((t, x) => t + x[2], 0) === 1 && !box.value.trim() ? 'Une seule attaque : rien à écrire. Ajoutes-en une deuxième.' : now.length ? 'Combien de fois frappe-t-il à son tour ? Laisse à 0 s\'il n\'a qu\'une attaque.' : 'Ajoute d\'abord au moins une attaque dans « Actions » : tu pourras ensuite dire ici combien de fois il frappe à son tour.';
+    main.querySelector('#mu-rows').innerHTML = multiRows(now.map(([, n, d], i) => [n, d, known[i][2]]));
+    main.querySelector('#mu-text').hidden = !now.length && !box.value.trim();
+  };
 
   /** Lit le formulaire. Ce qui n'a pas été touché (PX, libellés du SRD) est gardé tel quel. */
   const collect = () => {
@@ -130,6 +159,7 @@ export function renderMonsterEdit(app, mode, id) {
     for (const [k] of LISTS) {
       out[k] = [...form().querySelectorAll(`[data-list="${k}"]`)].map((d) => [d.querySelector('.cap-n').value.trim(), d.querySelector('.cap-d').value.trim()]).filter(([n, d]) => n || d);
     }
+    if (s('multi')) out.act.unshift([s('multi-n'), s('multi')]);
     for (const [k, v] of Object.entries(out)) if (k !== 'en' && k !== 'fr' && k !== 'hd' && (v === '' || (Array.isArray(v) && !v.length))) delete out[k];
     return out;
   };
@@ -149,6 +179,8 @@ export function renderMonsterEdit(app, mode, id) {
     // changer les dés met les PV à la moyenne ; les PV restent modifiables ensuite
     if (e.target.name === 'hd' && average(e.target.value)) form().elements.hp.value = average(e.target.value);
     hints();
+    if (e.target.name === 'multi') known = null;
+    if (e.target.name === 'multi' || e.target.closest('[data-list="act"]')) drawMulti();
     drafts.set(key, collect());
   });
   main.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
@@ -162,6 +194,15 @@ export function renderMonsterEdit(app, mode, id) {
       box.insertAdjacentHTML('beforeend', item(k, x));
       return box.lastElementChild;
     };
+    if (b.dataset.e === 'mu') {
+      const box = form().elements.multi;
+      const i = Number(b.closest('.mu-row').dataset.i);
+      if (!simple(box.value, pairs()) && !await confirmBox('Remplacer le texte', 'Le texte actuel dit autre chose que le nombre d\'attaques. Il sera remplacé par une phrase simple.', 'Remplacer')) return;
+      known[i][2] = Math.min(9, Math.max(0, known[i][2] + Number(b.dataset.d)));
+      box.value = compose(pairs(), subjectOf(box.value));
+      drawMulti();
+      main.querySelector(`.mu-row[data-i="${i}"] [data-d="${b.dataset.d}"]`)?.focus({ preventScroll: true });
+    }
     if (b.dataset.e === 'add') { append(b.dataset.k, ['', '']).querySelector('input').focus(); return; }
     if (b.dataset.e === 'discard') {
       if (!await confirmBox('Repartir de zéro', 'Le brouillon sera effacé.', 'Effacer', true)) return;
@@ -176,6 +217,7 @@ export function renderMonsterEdit(app, mode, id) {
       const n = d.querySelector('.cap-n').value.trim();
       if ((n || d.querySelector('.cap-d').value.trim()) && !await confirmBox('Retirer', `Retirer ${n ? `« ${n} »` : 'cette capacité'} ?`, 'Retirer', true)) return;
       d.remove();
+      drawMulti();
     }
     if (b.dataset.e === 'pick') {
       const { k } = b.dataset;
@@ -183,13 +225,16 @@ export function renderMonsterEdit(app, mode, id) {
       const caps = await pickCaps({ list: k, title: LISTS.find(([x]) => x === k)[1], to: collect(), have });
       if (!caps) return;
       const added = caps.map((x) => append(k, x));
+      drawMulti();
       added[0].scrollIntoView({ block: 'center' });
       toast(`${caps.length} ajout${caps.length > 1 ? 's' : ''} : relis le texte, il reste modifiable`);
     }
     if (b.dataset.e === 'attack') {
       const a = await attackDialog(collect());
       if (!a) return;
-      append('act', a).scrollIntoView({ block: 'center' });
+      const el = append('act', a);
+      drawMulti();
+      el.scrollIntoView({ block: 'center' });
     }
     drafts.set(key, collect());
   });

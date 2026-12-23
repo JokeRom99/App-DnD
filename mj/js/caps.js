@@ -3,6 +3,7 @@ import { esc } from '../../js/ui.js';
 import { MONSTERS, TYPES, CR_TESTS } from './monsters.js';
 import { QUICK, QUICK_TYPES, fold } from './picker.js';
 import { adapt, neutral, effectKey } from './adapt.js';
+import { compare, facts } from './facts.js';
 
 // Genres de capacités, pour les filtres rapides. Chaque test reçoit (nom, texte).
 const SAVE = ['Jet de sauvegarde', (n, t) => /jets? de sauvegarde[^.]* DD/.test(t)];
@@ -10,7 +11,7 @@ const KINDS = {
   tr: [['Sorts', (n, t) => /^Sorts/.test(n)], ['Résistance', (n, t) => /résistan|immunis|régénér|avantagée? aux jets de sauvegarde|reconstitution/i.test(n + t)],
     ['Attaque', (n, t) => /jets? d'attaque|dégâts/.test(t)], ['Déplacement', (n, t) => /se déplace|parcourir|saut|franchi|creus|vole/i.test(t)],
     ['Sens', (n, t) => /Perception|odorat|ouïe|vision/i.test(t)], ['Eau', (n, t) => /respirer|sous l'eau/.test(t)]],
-  act: [['Corps à corps', (n, t) => /^Attaque[^:]*corps à corps/.test(t)], ['À distance', (n, t) => /^Attaque[^:]*à distance/.test(t)], ['Attaques multiples', (n) => /^Attaques multiples/.test(n)],
+  act: [['Corps à corps', (n, t) => /^Attaque[^:]*corps à corps/.test(t)], ['À distance', (n, t) => /^Attaque[^:]*à distance/.test(t)],
     SAVE, ['Souffle', (n) => /souffle/i.test(n)], ['Recharge', (n) => /recharge|\/jour/i.test(n)]],
   rea: [],
   leg: [['Attaque', (n, t) => /attaque|dégâts/i.test(n + t)], SAVE, ['Déplacement', (n, t) => /déplace|téléport|vole/i.test(n + t)]],
@@ -23,7 +24,8 @@ const STATES = [['À terre', /à terre/], ['Agrippé', /agrippée?/], ['Empoison
  * Renvoie [[nom, texte], …], ou null si on ferme sans rien choisir.
  */
 export function pickCaps({ list: key, title, to, have = [] }) {
-  const all = MONSTERS.flatMap((m) => (m[key] || []).map((cap, i) => ({ key: `${m.id}/${i}`, m, cap, new: adapt(cap, m, to), plain: neutral(cap[1], m) })));
+  // « Attaques multiples » cite les attaques du monstre d'origine : elle se compose à la fin du formulaire
+  const all = MONSTERS.flatMap((m) => (m[key] || []).filter(([n]) => !/^Attaques multiples/.test(n)).map((cap, i) => ({ key: `${m.id}/${i}`, m, cap, new: adapt(cap, m, to), plain: neutral(cap[1], m) })));
   const kinds = [...KINDS[key], ...(key === 'act' ? STATES.map(([l, re]) => [l, (n, t) => re.test(t)]) : [])];
   const types = Object.entries(TYPES).filter(([v]) => all.some((x) => x.m.type === v)).sort(([a], [b]) => (QUICK_TYPES.indexOf(a) + 99) % 99 - (QUICK_TYPES.indexOf(b) + 99) % 99);
   const sel = { kind: new Set(), cr: new Set(), type: new Set() };
@@ -65,32 +67,44 @@ export function pickCaps({ list: key, title, to, have = [] }) {
   // « Souffle de feu (recharge 5–6) » et « (recharge 6) » vont ensemble
   const base = (g) => g[0].cap[0].replace(/ ?\(.*$/, '');
   // force d'une version : dégâts moyens annoncés, puis FP du monstre le plus faible qui l'a
-  const power = (g) => Number(/(\d+) \(\d+d\d+/.exec(shown(g[0])[1])?.[1] || /Touché : (\d+)/.exec(shown(g[0])[1])?.[1] || 0);
+  const force = (cap) => {
+    const { main } = facts(...cap);
+    return main ? main.split(' + ').reduce((t, x) => t + (parseInt(x.replace(/^\D+/, ''), 10) || 0), 0) : Number(/(\d+) \(\d+d\d+/.exec(cap[1])?.[1] || 0);
+  };
+  const power = (g) => { const [x] = g; const k = fit ? 'pNew' : 'pCap'; return (x[k] ??= force(shown(x))); };
   const cr = (g) => Math.min(...g.map((x) => x.m.cr));
   let groups = [];
   const picked = (g) => g.some((x) => chosen.has(x.key));
   const from = (g) => (g.length > 3 ? `${g.slice(0, 2).map((x) => x.m.fr).join(', ')} et ${g.length - 2} autres` : g.map((x) => x.m.fr).join(', '));
-  /** Ce qui distingue une version des autres : ses dégâts. */
-  const damage = (t) => /(?:Touché : |subit )(\d+(?: \([^)]*\))? dégâts? (?:de |d')?[a-zà-ÿ]+)/.exec(t)?.[1];
-  const row = (g, inside = false) => {
+  /** diff : résumé des différences, pour une version parmi d'autres du même nom ; le texte n'apparaît alors qu'au toucher. */
+  const row = (g, diff = null) => {
     const [n, t] = shown(g[0]);
-    const d = inside && damage(t);
-    const title = d ? `${n.includes('(') ? `${esc(n)} : ` : ''}<em class="cap-dmg">${esc(d)}</em>` : esc(n);
     const on = picked(g);
     const open = opened.has(g[0].key);
     return `<div class="pk-row ${on ? 'on' : ''}" data-i="${groups.indexOf(g)}">
-      <button type="button" class="pk-name" data-c="open" aria-expanded="${open}"><span>${title}${have.includes(n) ? ' <em class="own">déjà sur la fiche</em>' : ''}</span><small>${esc(from(g))}</small><span class="cap-txt ${open ? '' : 'cut'}">${esc(t)}</span></button>
+      <button type="button" class="pk-name" data-c="open" aria-expanded="${open}"><span>${diff ? `<em class="cap-dmg">${esc(diff.title)}</em>` : esc(n)}${have.includes(n) ? ' <em class="own">déjà sur la fiche</em>' : ''}</span>${diff?.tags.length ? `<span class="cap-tags">${diff.tags.map((x) => `<i>${esc(x)}</i>`).join('')}</span>` : ''}${diff?.note ? `<span class="cap-note">${esc(diff.note)}</span>` : ''}<small>${esc(from(g))}</small><span class="cap-txt ${diff ? 'ver' : ''} ${open ? '' : 'cut'}">${esc(t)}</span></button>
       <button type="button" class="cap-pick" data-c="pick" aria-pressed="${on}" aria-label="${on ? 'Retirer' : 'Choisir'} ${esc(n)}">${on ? '✓' : '+'}</button></div>`;
   };
   // noms dépliés ou repliés à la main ; sinon, dépliés quand il reste peu de versions
   const folds = new Map();
   const isOpen = (name, few) => folds.get(name) ?? few;
   const badge = (list) => { const n = list.filter(picked).length; return n ? ` · ${n} choisie${n > 1 ? 's' : ''}` : ''; };
+  const versions = (list) => {
+    const { common, rows } = compare(list.map((g) => (fit ? g[0].new : [g[0].cap[0], g[0].plain])));
+    return `<div class="cap-vers"><p class="cap-common">${common.length ? `<b>Sauf indication :</b> ${common.map(esc).join(' · ')}<br>` : ''}Touche une version pour lire son texte.</p>${list.map((g, i) => row(g, rows[i])).join('')}</div>`;
+  };
+  // une attaque seule de son nom : ses chiffres plutôt que le début de la phrase
+  const alone = (g) => {
+    const [n, t] = shown(g[0]);
+    if (!/^Attaque[^:]*:.*pour toucher/.test(t)) return row(g);
+    const f = facts(n, t);
+    return row(g, { title: n, tags: [f.main, ...['hit', 'reach', 'save'].map((k) => f.slots[k]), ...f.tags].filter(Boolean), note: '' });
+  };
   const family = ([name, list], few) => {
-    if (list.length === 1) return row(list[0]);
+    if (list.length === 1) return alone(list[0]);
     const open = isOpen(name, few);
     return `<div class="cap-fam ${open ? 'open' : ''}" data-fam="${esc(name)}"><button type="button" class="cap-head" data-c="fam" aria-expanded="${open}"><b>${esc(name)}</b><small>${list.length} versions<span class="fam-n">${badge(list)}</span></small><i>${open ? '▴' : '▾'}</i></button>
-      ${open ? `<div class="cap-vers">${list.map((g) => row(g, true)).join('')}</div>` : ''}</div>`;
+      ${open ? versions(list) : ''}</div>`;
   };
   const draw = () => {
     const words = fold(query).split(/\s+/).filter(Boolean);
