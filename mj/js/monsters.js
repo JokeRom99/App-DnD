@@ -8,10 +8,11 @@ export let MONSTERS = [];
 let srd = [];
 let byId = {};
 export async function loadMonsters() {
-  srd = (await (await fetch(dataUrl('monsters.json'))).json()).monsters;
+  const [full, brief] = await Promise.all(['monsters.json', 'monsters-extra.json'].map(async (f) => (await (await fetch(dataUrl(f))).json()).monsters));
+  srd = [...full, ...brief];
   refreshMonsters();
 }
-/** Réunit les monstres du SRD et ceux du MJ. À appeler après chaque changement de ces derniers. */
+/** Réunit les monstres du SRD, les fiches courtes (chiffres seulement) et ceux du MJ. À appeler après chaque changement de ces derniers. */
 export function refreshMonsters() {
   MONSTERS = [...srd, ...db().custom.filter(readable)];
   byId = Object.fromEntries(MONSTERS.map((m) => [m.id, m]));
@@ -53,7 +54,7 @@ export const favButton = (id) => `<button type="button" class="block fav-btn ${i
 /** Lien vers la fiche AideDD (règles 2014) ; pour une variante, celle du monstre d'origine. */
 function aideLink(m) {
   const slug = m.aide || (m.base && srd.find((x) => x.fr === m.base)?.aide);
-  return slug ? `<a class="aide" href="https://www.aidedd.org/dnd/monstres.php?vf=${encodeURIComponent(slug)}" target="_blank" rel="noopener">Fiche AideDD${m.own ? " du monstre d'origine" : ''} ↗</a>` : '';
+  return slug ? `<a class="aide" href="https://www.aidedd.org/dnd/monstres.php?vf=${encodeURIComponent(slug)}" target="_blank" rel="noopener">${m.brief ? 'Lire ses capacités sur AideDD' : `Fiche AideDD${m.own ? " du monstre d'origine" : ''}`} ↗</a>` : '';
 }
 
 /** Fiche complète. */
@@ -79,7 +80,9 @@ export function statBlock(m) {
     ${block('Actions légendaires', m.leg, '<p class="hint">3 par round, une seule à la fois, à la fin du tour d\'une autre créature. Récupérées au début de son tour.</p>')}
     ${m.var ? `<div class="variant">${m.var.map(entry).join('')}</div>` : ''}
     ${m.info ? `<p class="hint">${esc(m.info).replace(/\n+/g, '<br>')}</p>` : ''}
+    ${m.brief ? `<p class="chosen">Fiche courte${m.book ? `, d'après <i>${esc(m.book)}</i>` : ''} : les chiffres sont là, mais pas ses capacités.${m.hasLeg ? ' Il a des actions légendaires.' : ''}</p>` : ''}
     ${aideLink(m)}
+    ${m.brief ? `<a class="button block" href="#/monstre/importer/${m.id}">Importer ses capacités</a>` : ''}
   </div>`;
 }
 
@@ -99,14 +102,14 @@ export function monsterFilters() {
   const byName = (a, b) => a.fr.localeCompare(b.fr, 'fr');
   return {
     text: (m) => `${m.fr} ${m.en || ''} ${m.alt || ''} ${m.base || ''}`,
-    row: (m) => `<span>${esc(m.fr)}${m.own ? ' <em class="own">perso</em>' : ''}</span><small>FP ${crText(m.cr)} · ${TYPES[m.type]} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
+    row: (m) => `<span>${esc(m.fr)}${m.own ? ' <em class="own">perso</em>' : m.brief ? ' <em class="own brief">courte</em>' : ''}</span><small>FP ${crText(m.cr)} · ${TYPES[m.type]} ${m.size} · CA ${m.ac} · ${m.hp} PV</small>`,
     sorts: { name: byName, cr: (a, b) => a.cr - b.cr || byName(a, b), crd: (a, b) => b.cr - a.cr || byName(a, b) },
     groups: [
       { id: 'sort', label: 'Trier par', one: true, options: [{ v: 'name', label: 'Nom' }, { v: 'cr', label: 'FP croissant' }, { v: 'crd', label: 'FP décroissant' }] },
       { id: 'cr', label: 'Facteur de puissance (FP)', test: (m, v) => CR.some(([k, ok]) => v.includes(k) && ok(m.cr)), options: CR.map(([k]) => ({ v: k, label: k, short: `FP ${k}` })) },
       { id: 'type', label: 'Type', test: (m, v) => v.includes(m.type), options: Object.entries(TYPES).map(([v, label]) => ({ v, label })) },
       { id: 'size', label: 'Taille', test: (m, v) => v.includes(m.size), options: SIZES.map(([v, label]) => ({ v, label })) },
-      { id: 'leg', label: 'Particularités', test: (m, v) => v.every((x) => (x === 'leg' ? m.leg : x === 'fav' ? isFav(m.id) : x === 'own' ? m.own : /\bvol\b/.test(m.sp))), options: [...(MONSTERS.some((m) => m.own) ? [{ v: 'own', label: 'Mes monstres' }] : []), { v: 'fav', label: '★ Favoris' }, { v: 'leg', label: 'Actions légendaires' }, { v: 'fly', label: 'Vole' }] },
+      { id: 'leg', label: 'Particularités', test: (m, v) => v.every((x) => (x === 'leg' ? m.leg || m.hasLeg : x === 'full' ? !m.brief : x === 'fav' ? isFav(m.id) : x === 'own' ? m.own : /\bvol\b/.test(m.sp))), options: [...(MONSTERS.some((m) => m.own) ? [{ v: 'own', label: 'Mes monstres' }] : []), { v: 'fav', label: '★ Favoris' }, { v: 'full', label: 'Fiches complètes' }, { v: 'leg', label: 'Actions légendaires' }, { v: 'fly', label: 'Vole' }] },
     ],
   };
 }

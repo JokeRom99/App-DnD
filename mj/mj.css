@@ -229,3 +229,11 @@ dialog.pad-dlg footer button:last-child { grid-column: 1 / -1; }
 .bt-star.on { color: #f0c45a; }
 
 .stat-block .aide { display: flex; align-items: center; min-height: 44px; margin-top: .4rem; color: #f0c45a; }
+.imp-steps { margin: 0 0 .8rem; padding-left: 1.3rem; line-height: 1.45; }
+.imp-steps li { margin: .5rem 0; }
+.imp-steps a { color: #f0c45a; }
+.own.brief { opacity: .7; }
+.chosen p { margin: 0 0 .5rem; }
+.bt-imp { margin-bottom: .8rem; }
+.mon-form > .chosen { margin-bottom: .8rem; }
+.mon-form > .chosen .link { color: #8a2f12; }

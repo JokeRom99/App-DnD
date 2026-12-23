@@ -59,6 +59,7 @@ export function renderMonsterEdit(app, mode, id) {
   const start = () => {
     const m = structuredClone(from || blank());
     if (mode === 'copie') Object.assign(m, { fr: `${m.fr} (variante)`, base: from.fr });
+    for (const k of ['brief', 'book', 'hasLeg']) delete m[k];
     return m;
   };
   const draft = drafts.get(key);
@@ -81,8 +82,8 @@ export function renderMonsterEdit(app, mode, id) {
     const m = src;
     const multi = m.act?.find(isMulti);
     main.innerHTML = `<form class="mon-form" autocomplete="off">
-      ${drafts.get(key) ? '<p class="chosen">Brouillon repris là où tu l\'avais laissé. <button type="button" class="link" data-e="discard">Repartir de zéro</button></p>' : ''}
-      ${mode === 'nouveau' ? '<p class="hint">Plus rapide : dans le Bestiaire, ouvre un monstre qui ressemble au tien et touche « Créer une variante ».</p>' : ''}
+      ${m.imported ? `<div class="chosen">${m.imported.map((t) => `<p>${esc(t)}</p>`).join('')}<button type="button" class="link" data-e="discard">Abandonner cet import</button></div>` : drafts.get(key) ? '<p class="chosen">Brouillon repris là où tu l\'avais laissé. <button type="button" class="link" data-e="discard">Repartir de zéro</button></p>' : ''}
+      ${mode === 'nouveau' && !m.imported ? '<p class="hint">Plus rapide : dans le Bestiaire, ouvre un monstre qui ressemble au tien et touche « Créer une variante ».</p><a class="button block bt-imp" href="#/monstre/importer">Importer une fiche AideDD</a>' : ''}
       <section class="card"><h3>Identité</h3>
         <label class="field">Nom <input name="fr" required maxlength="60" value="${esc(m.fr)}"></label>
         <div class="row two"><label class="field">Type <select name="type">${options(Object.entries(TYPES), m.type)}</select></label>
@@ -166,13 +167,14 @@ export function renderMonsterEdit(app, mode, id) {
     }
     if (s('multi')) out.act.unshift([s('multi-n'), s('multi')]);
     delete out.calc;
+    delete out.imported;
     for (const [k, v] of Object.entries(out)) if (k !== 'en' && k !== 'fr' && k !== 'hd' && (v === '' || (Array.isArray(v) && !v.length))) delete out[k];
     return out;
   };
   /** Brouillon : le formulaire, avec les caractéristiques qui ont servi à chaque capacité. */
   const keep = () => {
     const rows = [...form().querySelectorAll('.cap')].filter((d) => d.querySelector('.cap-n').value.trim() || d.querySelector('.cap-d').value.trim());
-    drafts.set(key, { ...collect(), calc: Object.fromEntries(LISTS.map(([k]) => [k, rows.filter((d) => d.dataset.list === k).map((d) => d.dataset.calc)])) });
+    drafts.set(key, { ...collect(), ...(src.imported ? { imported: src.imported } : {}), calc: Object.fromEntries(LISTS.map(([k]) => [k, rows.filter((d) => d.dataset.list === k).map((d) => d.dataset.calc)])) });
   };
   /** Capacités dont les chiffres ne vont plus avec les caractéristiques ou le FP : [[ligne, nouveau texte], …] */
   const stale = () => {

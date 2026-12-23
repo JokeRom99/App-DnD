@@ -1,7 +1,7 @@
 // Service worker de l'app MJ : met l'application en cache pour qu'elle fonctionne sans connexion.
 // Change VERSION (et MJ_VERSION dans mj/js/version.js) à chaque mise à jour de l'app MJ
 // OU d'un fichier commun (../js, ../css, ../data) : les deux applis ont chacune leur copie.
-const VERSION = 'v1.8.0';
+const VERSION = 'v1.9.0';
 const CACHE = `dnd-mj-${VERSION}`;
 const FILES = [
   './',
@@ -17,6 +17,7 @@ const FILES = [
   'js/nav.js',
   'js/picker.js',
   'js/caps.js',
+  'js/import.js',
   'js/adapt.js', 'js/facts.js', 'js/multi.js',
   'js/lib/jsQR.js',
   'js/views/combat.js',
@@ -26,6 +27,7 @@ const FILES = [
   'js/views/scan.js',
   'js/views/bestiary.js',
   'js/views/monster.js',
+  'js/views/import.js',
   'js/views/rules.js',
   'js/views/about.js',
   'icons/icon.svg',
@@ -47,6 +49,7 @@ const FILES = [
   '../data/srd-2014.json',
   '../data/srd-2014-fr.json',
   '../data/monsters.json',
+  '../data/monsters-extra.json',
   '../fonts/cinzel-latin-700-normal.woff2',
   '../fonts/cinzel-decorative-latin-700-normal.woff2',
   '../fonts/alegreya-latin-400-normal.woff2',
@@ -70,6 +73,16 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  // Texte envoyé par le menu Partager du téléphone : gardé sur l'appareil le temps d'ouvrir l'écran d'import
+  if (event.request.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/mj/partage')) {
+    event.respondWith((async () => {
+      const f = await event.request.formData();
+      const cache = await caches.open('mj-partage');
+      await cache.put('partage', Response.json(Object.fromEntries(['title', 'text', 'url'].map((k) => [k, String(f.get(k) || '')]))));
+      return Response.redirect('./#/monstre/importer', 303);
+    })());
+    return;
+  }
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith(
     caches.open(CACHE).then((cache) => cache.match(event.request, { ignoreSearch: true })).then((hit) => hit || fetch(event.request)),

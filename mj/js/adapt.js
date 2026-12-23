@@ -12,7 +12,7 @@ const FEMININE = /^(araignée|ombre|épée|âme|hydre|armure|apparition|érinye|
 
 /** « Le gobelin » → « Le monstre », « de la liche » → « de la créature » : l'accord du reste de la phrase reste juste. */
 export function neutral(text, m) {
-  const full = m.fr.replace(/ \(.*/, '').toLowerCase();
+  const full = m.fr.replace(/(?: \(|,).*/, '').toLowerCase();
   const words = full.split(' ');
   const names = words.map((_, i) => words.slice(0, words.length - i).join(' '));
   for (const h of HEADS) if (!names.includes(h) && new RegExp(`(^|[^${L}])(le |la |l'|du )${h}(?![${L}-])`, 'i').test(text)) names.push(h);

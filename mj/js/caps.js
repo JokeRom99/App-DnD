@@ -8,7 +8,7 @@ import { compare, facts } from './facts.js';
 // Genres de capacités, pour les filtres rapides. Chaque test reçoit (nom, texte).
 const SAVE = ['Jet de sauvegarde', (n, t) => /jets? de sauvegarde[^.]* DD/.test(t)];
 const KINDS = {
-  tr: [['Sorts', (n, t) => /^Sorts/.test(n)], ['Résistance', (n, t) => /résistan|immunis|régénér|avantagée? aux jets de sauvegarde|reconstitution/i.test(n + t)],
+  tr: [['Sorts', (n, t) => /^(Sorts|Incantation)/.test(n)], ['Résistance', (n, t) => /résistan|immunis|régénér|avantagée? aux jets de sauvegarde|reconstitution/i.test(n + t)],
     ['Attaque', (n, t) => /jets? d'attaque|dégâts/.test(t)], ['Déplacement', (n, t) => /se déplace|parcourir|saut|franchi|creus|vole/i.test(t)],
     ['Sens', (n, t) => /Perception|odorat|ouïe|vision/i.test(t)], ['Eau', (n, t) => /respirer|sous l'eau/.test(t)]],
   act: [['Corps à corps', (n, t) => /^Attaque[^:]*corps à corps/.test(t)], ['À distance', (n, t) => /^Attaque[^:]*à distance/.test(t)],
