@@ -95,3 +95,35 @@ dialog.pad-dlg footer { display: grid; grid-template-columns: 1fr 1fr; }
 .spell-pick .mj-ab small, .bestiary .spell-pick .xname small { grid-column: 1; }
 form > h3 { margin-top: 1rem; }
 .variant { margin-top: .8rem; padding: .5rem .7rem; border-left: 3px solid var(--ember, #e0662c); }
+
+/* Choix des monstres en plein écran */
+dialog.picker { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden;
+  background: #1e110d; color: #f3e6cf; --field: #1a0c08; --surface-2: #24130e; --line: #5a3a18; --text: #f3e6cf; --muted: #c9a77a; --accent: #f0c45a; color-scheme: dark; }
+dialog.picker[open] { display: flex; flex-direction: column; }
+.picker .topbar { position: static; flex: none; gap: .2rem; padding-inline: .2rem; }
+.picker .topbar input { flex: 1; min-width: 0; padding-block: .5rem; }
+.picker .topbar .icon-btn.on { color: #ffb27a; background: #3a160b; }
+.pk-quick { flex: none; display: flex; gap: .4rem; padding: .45rem .7rem; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid #5a3a18; }
+.pk-quick::-webkit-scrollbar { display: none; }
+.pk-quick .chip { flex: none; white-space: nowrap; border-radius: 99px; }
+.pk-quick i { flex: none; width: 1px; background: #8c5a22; margin: .3rem .15rem; }
+.pk-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.pk-list, .pk-panel { max-width: 680px; margin: 0 auto; padding: 0 .7rem 1rem; }
+.pk-panel-btns { margin-top: 1.2rem; }
+.pk-sec { position: sticky; top: 0; z-index: 1; margin: 0; padding: .4rem 0 .3rem; background: #1e110d; color: #f0c45a; font-size: .82rem; }
+.pk-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 .5rem; border-bottom: 1px solid #5a3a18; }
+.pk-row.on { background: #3a160b; box-shadow: -.7rem 0 0 #3a160b, .7rem 0 0 #3a160b; }
+.pk-name { display: block; min-width: 0; min-height: 54px; padding: .3rem 0; border: 0; background: none; text-align: left; line-height: 1.25; }
+.pk-name span, .pk-name small { display: block; }
+.pk-name small { font-size: .82rem; }
+.fav { color: #f0c45a; }
+.pk-qty { display: flex; align-items: center; }
+.pk-qty button { width: 42px; min-height: 44px; padding: 0; font-size: 1.3rem; font-weight: 700; }
+.pk-qty .pk-n { width: 34px; border: 0; background: none; font: 700 1.1rem 'Cinzel', serif; color: #8a6d4c; }
+.pk-row.on .pk-n { color: #f0c45a; }
+.pk-det { grid-column: 1 / -1; padding: .2rem .7rem .7rem; margin-bottom: .5rem; border-left: 3px solid #e0662c; background: #1a0d0a; }
+.fav-btn { min-height: 40px; margin: .4rem 0 .6rem; color: #c9a77a; }
+.fav-btn.on { color: #f0c45a; border-color: #f0c45a; }
+.picker footer { flex: none; display: flex; align-items: center; gap: .7rem; padding: .55rem .9rem calc(.55rem + env(safe-area-inset-bottom)); background: linear-gradient(#2a120b, #1a0c08); border-top: 2px solid #8c5a22; }
+.pk-cart { flex: 1; min-width: 0; margin: 0; max-height: 2.7em; overflow-y: auto; line-height: 1.35; font-size: .95rem; }
+.picker footer button { flex: none; min-height: 50px; }

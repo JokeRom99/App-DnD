@@ -1,10 +1,10 @@
 // Onglet Combat : rencontres préparées, lancement, puis suivi du combat en cours.
-import { mountFilters } from '../../../js/filters.js';
 import { icon } from '../../../js/art.js';
 import { esc, signed, toast, modal, confirmBox, askNumber } from '../../../js/ui.js';
 import { db, getEncounter, saveEncounter, removeEncounter, newId } from '../store.js';
 import * as F from '../fight.js';
-import { monster, monsterFilters, statBlock, defenses } from '../monsters.js';
+import { monster, statBlock, defenses } from '../monsters.js';
+import { pickMonsters } from '../picker.js';
 import { screen, gear } from '../nav.js';
 import { condChips, condDialog } from './creature.js';
 import { playerSheet } from './group.js';
@@ -236,14 +236,8 @@ async function addDialog() {
   });
   if (!r) return false;
   if (r === 'm') {
-    const ids = await pickMonsters('Ajouter');
-    if (!ids?.length) return false;
-    const list = [];
-    for (const id of ids) {
-      const n = ids.length > 1 ? 1 : await askNumber(monster(id).fr, 'Combien en ajouter ?', 1);
-      if (n > 0) list.push([id, Math.min(n, 50)]);
-    }
-    if (!list.length) return false;
+    const list = await pickMonsters({ here: F.fight().list.filter((c) => c.kind === 'm').map((c) => c.ref) });
+    if (!list) return false;
     F.change((f) => { for (const [id, n] of list) F.addCreatures(f, F.fromMonster(id, n, {}, f.list)); });
     return true;
   }
@@ -264,14 +258,4 @@ async function addDialog() {
   if (init === null) return false;
   F.change((f) => F.addCreatures(f, [F.fromPlayer(r, init)]));
   return true;
-}
-
-/** Choix de monstres dans le bestiaire filtrable. Renvoie leurs identifiants. */
-export function pickMonsters(label) {
-  let ctl;
-  return modal({
-    title: 'Monstres', body: '<div class="filtered"></div>',
-    buttons: [{ label: 'Annuler', value: null }, { label, primary: true, value: () => ctl.picked() }],
-    onOpen: (d) => { ctl = mountFilters(d.querySelector('.filtered'), monsterFilters()); },
-  });
 }

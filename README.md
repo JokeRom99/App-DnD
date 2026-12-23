@@ -24,7 +24,7 @@ Les données restent sur l'appareil de chaque joueur : il n'y a ni serveur ni co
 Deuxième application, à l'adresse du site suivie de `/mj/`, installable à part :
 
 - **Combat** : initiative, tours et rounds, PV, états avec durée, concentration, annulation ;
-- **Rencontres préparées**, à lancer en séance ;
+- **Rencontres préparées**, à lancer en séance ; choix des monstres en plein écran (quantités, favoris, récents) ;
 - **Groupe** : fiches des joueurs par QR code (app joueur : menu ⋮ → « Montrer au MJ »), par fichier ou à la main ;
 - **Bestiaire** : les 317 profils du SRD 5.1 en français ;
 - **Écran du MJ** : états et règles à retrouver vite.

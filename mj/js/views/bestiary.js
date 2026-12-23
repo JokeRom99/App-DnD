@@ -1,9 +1,9 @@
 // Onglet Bestiaire : tous les monstres du SRD, avec recherche et filtres.
 import { mountFilters } from '../../../js/filters.js';
 import { esc, modal, toast } from '../../../js/ui.js';
-import { db, saveEncounter, newId } from '../store.js';
+import { db, saveEncounter, newId, toggleFav, addRecent } from '../store.js';
 import * as F from '../fight.js';
-import { monster, monsterFilters, statBlock } from '../monsters.js';
+import { monster, monsterFilters, statBlock, favButton } from '../monsters.js';
 import { screen, gear } from '../nav.js';
 import { addMonster } from './encounter.js';
 
@@ -11,8 +11,13 @@ export function renderBestiary(app) {
   const main = screen(app, { tab: 'bestiaire', title: 'Bestiaire', actions: gear });
   main.innerHTML = '<section class="card bestiary"></section>';
   const host = main.firstElementChild;
-  mountFilters(host, monsterFilters({ readOnly: true, detail: (m) => `${statBlock(m)}<button type="button" class="block" data-use="${m.id}">＋ Ajouter à une rencontre</button>` }));
-  host.addEventListener('click', (e) => { const b = e.target.closest('[data-use]'); if (b) use(b.dataset.use); });
+  mountFilters(host, monsterFilters({ readOnly: true, detail: (m) => `${favButton(m.id)}${statBlock(m)}<button type="button" class="block" data-use="${m.id}">＋ Ajouter à une rencontre</button>` }));
+  host.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-fav]');
+    if (f) { toggleFav(f.dataset.fav); f.outerHTML = favButton(f.dataset.fav); return; }
+    const b = e.target.closest('[data-use]');
+    if (b) use(b.dataset.use);
+  });
 }
 
 async function use(id) {
@@ -33,5 +38,6 @@ async function use(id) {
     addMonster(enc, id, n);
     saveEncounter(enc);
   }
+  addRecent([id]);
   toast(`${n} × ${m.fr} ajouté${n > 1 ? 's' : ''}`);
 }

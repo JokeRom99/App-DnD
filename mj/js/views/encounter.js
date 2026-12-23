@@ -4,7 +4,7 @@ import { crText } from '../../../js/rules.js';
 import { getEncounter, saveEncounter } from '../store.js';
 import { monster, statBlock } from '../monsters.js';
 import { screen } from '../nav.js';
-import { pickMonsters } from './combat.js';
+import { pickMonsters } from '../picker.js';
 
 export function addMonster(enc, id, n = 1) {
   const x = enc.monsters.find((k) => k.id === id);
@@ -34,10 +34,11 @@ export function renderEncounter(app, id) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'add') {
-      const ids = await pickMonsters('Ajouter');
-      if (!ids?.length) return;
-      for (const m of ids) addMonster(enc, m);
-      toast(`${ids.length} monstre${ids.length > 1 ? 's' : ''} ajouté${ids.length > 1 ? 's' : ''}`);
+      const list = await pickMonsters({ here: enc.monsters.map((x) => x.id), hereLabel: 'Dans cette rencontre' });
+      if (!list) return;
+      for (const [m, n] of list) addMonster(enc, m, n);
+      const total = list.reduce((a, [, n]) => a + n, 0);
+      toast(`${total} monstre${total > 1 ? 's' : ''} ajouté${total > 1 ? 's' : ''}`);
     } else if (b.dataset.d) {
       const x = enc.monsters[b.dataset.i];
       x.n = Math.min(50, x.n + Number(b.dataset.d));

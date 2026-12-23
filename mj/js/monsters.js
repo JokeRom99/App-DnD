@@ -1,6 +1,7 @@
 // Bestiaire : chargement, fiche complète d'un monstre et réglages de la liste filtrable.
 import { dataUrl } from '../../js/data.js';
 import { esc, signed } from '../../js/ui.js';
+import { isFav } from './store.js';
 import { crText } from '../../js/rules.js';
 
 export let MONSTERS = [];
@@ -30,6 +31,9 @@ export function defenses(m) {
   return [['Vulnérable', m.vul], ['Résiste', m.res], ['Immunisé', m.imm]].filter(([, l]) => l)
     .map(([t, l]) => `<b>${t} :</b> ${esc(l)}`).join('<br>');
 }
+
+/** Bouton « favori » d'une fiche. */
+export const favButton = (id) => `<button type="button" class="block fav-btn ${isFav(id) ? 'on' : ''}" data-fav="${id}" aria-pressed="${isFav(id)}">${isFav(id) ? '★ Favori' : '☆ Ajouter aux favoris'}</button>`;
 
 /** Fiche complète. */
 export function statBlock(m) {
@@ -81,7 +85,7 @@ export function monsterFilters(extra) {
       { id: 'cr', label: 'Facteur de puissance (FP)', test: (m, v) => CR.some(([k, ok]) => v.includes(k) && ok(m.cr)), options: CR.map(([k]) => ({ v: k, label: k, short: `FP ${k}` })) },
       { id: 'type', label: 'Type', test: (m, v) => v.includes(m.type), options: Object.entries(TYPES).map(([v, label]) => ({ v, label })) },
       { id: 'size', label: 'Taille', test: (m, v) => v.includes(m.size), options: SIZES.map(([v, label]) => ({ v, label })) },
-      { id: 'leg', label: 'Particularités', test: (m, v) => v.every((x) => (x === 'leg' ? m.leg : /\bvol\b/.test(m.sp))), options: [{ v: 'leg', label: 'Actions légendaires' }, { v: 'fly', label: 'Vole' }] },
+      { id: 'leg', label: 'Particularités', test: (m, v) => v.every((x) => (x === 'leg' ? m.leg : x === 'fav' ? isFav(m.id) : /\bvol\b/.test(m.sp))), options: [{ v: 'fav', label: '★ Favoris' }, { v: 'leg', label: 'Actions légendaires' }, { v: 'fly', label: 'Vole' }] },
     ],
     ...extra,
   };

@@ -2,7 +2,7 @@
 import { newId } from '../../js/store.js';
 
 const KEY = 'dndmj.v1';
-const empty = () => ({ players: [], encounters: [], fight: null });
+const empty = () => ({ players: [], encounters: [], fight: null, favs: [], recent: [] });
 let data = null;
 
 export function db() {
@@ -36,6 +36,20 @@ export function saveEncounter(enc) {
   save();
 }
 export function removeEncounter(id) { db().encounters = db().encounters.filter((e) => e.id !== id); save(); }
+
+export const isFav = (id) => db().favs.includes(id);
+/** Ajoute ou retire un monstre des favoris. Renvoie vrai s'il est maintenant favori. */
+export function toggleFav(id) {
+  const on = !isFav(id);
+  db().favs = on ? [...db().favs, id] : db().favs.filter((x) => x !== id);
+  save();
+  return on;
+}
+/** Derniers monstres ajoutés à un combat ou à une rencontre, le plus récent d'abord. */
+export function addRecent(ids) {
+  db().recent = [...new Set([...ids, ...db().recent])].slice(0, 8);
+  save();
+}
 
 export function exportAll() {
   return JSON.stringify({ app: 'dnd-mj', version: 1, exportedAt: new Date().toISOString(), data: db() }, null, 2);
