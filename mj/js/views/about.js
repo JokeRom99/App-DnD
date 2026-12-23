@@ -22,7 +22,7 @@ export function renderAbout(app) {
       <p>Ce travail comprend la documentation tirée du Document de Référence du Système 5.1 (« SRD 5.1 ») par Wizards of the Coast LLC et disponible à l'adresse
         ${ext('https://dnd.wizards.com/fr/resources/systems-reference-document', 'dnd.wizards.com')}. Le SRD 5.1 est distribué en vertu de la licence
         ${ext('https://creativecommons.org/licenses/by/4.0/legalcode.fr', 'Creative Commons Attribution 4.0 International')}.</p>
-      <p>Les fiches de monstres reprennent le texte français du SRD 5.1, mis en forme pour l'application ; les règles de l'écran du MJ en sont des résumés.
+      <p>Les fiches de monstres reprennent le texte français du SRD 5.1, mis en forme pour l'application et corrigé de quelques coquilles ; les règles de l'écran du MJ en sont des résumés.
         Noms anglais et vérifications : ${ext('https://github.com/5e-bits/5e-database', '5e-bits/5e-database')} (licence MIT).</p>
       <p>Lecture des QR codes : ${ext('https://github.com/cozmo/jsQR', 'jsQR')} (Apache-2.0).</p>
       <p class="hint">Application non officielle, sans lien avec Wizards of the Coast. Dungeons &amp; Dragons est une marque de Wizards of the Coast.</p></section>

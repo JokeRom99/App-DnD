@@ -2,7 +2,7 @@
 import { esc } from '../../js/ui.js';
 import { MONSTERS, TYPES, CR_TESTS } from './monsters.js';
 import { QUICK, QUICK_TYPES, fold } from './picker.js';
-import { adapt } from './adapt.js';
+import { adapt, neutral, effectKey } from './adapt.js';
 
 // Genres de capacités, pour les filtres rapides. Chaque test reçoit (nom, texte).
 const SAVE = ['Jet de sauvegarde', (n, t) => /jets? de sauvegarde[^.]* DD/.test(t)];
@@ -22,9 +22,9 @@ const STATES = [['À terre', /à terre/], ['Agrippé', /agrippée?/], ['Empoison
  * list : 'tr', 'act', 'rea' ou 'leg' ; title : titre de la catégorie ; to : le monstre en cours de création ; have : noms déjà sur sa fiche.
  * Renvoie [[nom, texte], …], ou null si on ferme sans rien choisir.
  */
-export function pickCaps({ list, title, to, have = [] }) {
-  const all = MONSTERS.flatMap((m) => (m[list] || []).map((cap, i) => ({ key: `${m.id}/${i}`, m, cap, new: adapt(cap, m, to) })));
-  const kinds = [...KINDS[list], ...(list === 'act' ? STATES.map(([l, re]) => [l, (n, t) => re.test(t)]) : [])];
+export function pickCaps({ list: key, title, to, have = [] }) {
+  const all = MONSTERS.flatMap((m) => (m[key] || []).map((cap, i) => ({ key: `${m.id}/${i}`, m, cap, new: adapt(cap, m, to), plain: neutral(cap[1], m) })));
+  const kinds = [...KINDS[key], ...(key === 'act' ? STATES.map(([l, re]) => [l, (n, t) => re.test(t)]) : [])];
   const types = Object.entries(TYPES).filter(([v]) => all.some((x) => x.m.type === v)).sort(([a], [b]) => (QUICK_TYPES.indexOf(a) + 99) % 99 - (QUICK_TYPES.indexOf(b) + 99) % 99);
   const sel = { kind: new Set(), cr: new Set(), type: new Set() };
   const chosen = new Map(); // première capacité du groupe → groupe
@@ -48,46 +48,79 @@ export function pickCaps({ list, title, to, have = [] }) {
   const $ = (s) => dlg.querySelector(s);
   const shown = (x) => (fit ? x.new : x.cap);
 
-  /** Regroupe les capacités identiques de plusieurs monstres. */
-  const group = (items) => {
+  /** Réunit les capacités de même effet. Le texte montré est le plus répandu. */
+  const merge = (items) => {
     const by = new Map();
     for (const x of items) {
-      const k = shown(x).join('\n');
+      const k = effectKey(x.cap[0], fit ? x.new[1] : x.plain);
       if (by.has(k)) by.get(k).push(x); else by.set(k, [x]);
+    }
+    for (const g of by.values()) {
+      const n = {};
+      for (const x of g) n[x.new[1]] = (n[x.new[1]] || 0) + 1;
+      g.sort((x, y) => n[y.new[1]] - n[x.new[1]]);
     }
     return [...by.values()];
   };
-  const byName = (a, b) => a[0].cap[0].localeCompare(b[0].cap[0], 'fr') || a[0].m.fr.localeCompare(b[0].m.fr, 'fr');
+  // « Souffle de feu (recharge 5–6) » et « (recharge 6) » vont ensemble
+  const base = (g) => g[0].cap[0].replace(/ ?\(.*$/, '');
+  // force d'une version : dégâts moyens annoncés, puis FP du monstre le plus faible qui l'a
+  const power = (g) => Number(/(\d+) \(\d+d\d+/.exec(shown(g[0])[1])?.[1] || /Touché : (\d+)/.exec(shown(g[0])[1])?.[1] || 0);
+  const cr = (g) => Math.min(...g.map((x) => x.m.cr));
   let groups = [];
   const picked = (g) => g.some((x) => chosen.has(x.key));
   const from = (g) => (g.length > 3 ? `${g.slice(0, 2).map((x) => x.m.fr).join(', ')} et ${g.length - 2} autres` : g.map((x) => x.m.fr).join(', '));
-  const row = (g) => {
+  /** Ce qui distingue une version des autres : ses dégâts. */
+  const damage = (t) => /(?:Touché : |subit )(\d+(?: \([^)]*\))? dégâts? (?:de |d')?[a-zà-ÿ]+)/.exec(t)?.[1];
+  const row = (g, inside = false) => {
     const [n, t] = shown(g[0]);
+    const d = inside && damage(t);
+    const title = d ? `${n.includes('(') ? `${esc(n)} : ` : ''}<em class="cap-dmg">${esc(d)}</em>` : esc(n);
     const on = picked(g);
     const open = opened.has(g[0].key);
     return `<div class="pk-row ${on ? 'on' : ''}" data-i="${groups.indexOf(g)}">
-      <button type="button" class="pk-name" data-c="open" aria-expanded="${open}"><span>${esc(n)}${have.includes(n) ? ' <em class="own">déjà sur la fiche</em>' : ''}</span><small>${esc(from(g))}</small><span class="cap-txt ${open ? '' : 'cut'}">${esc(t)}</span></button>
+      <button type="button" class="pk-name" data-c="open" aria-expanded="${open}"><span>${title}${have.includes(n) ? ' <em class="own">déjà sur la fiche</em>' : ''}</span><small>${esc(from(g))}</small><span class="cap-txt ${open ? '' : 'cut'}">${esc(t)}</span></button>
       <button type="button" class="cap-pick" data-c="pick" aria-pressed="${on}" aria-label="${on ? 'Retirer' : 'Choisir'} ${esc(n)}">${on ? '✓' : '+'}</button></div>`;
+  };
+  // noms dépliés ou repliés à la main ; sinon, dépliés quand il reste peu de versions
+  const folds = new Map();
+  const isOpen = (name, few) => folds.get(name) ?? few;
+  const badge = (list) => { const n = list.filter(picked).length; return n ? ` · ${n} choisie${n > 1 ? 's' : ''}` : ''; };
+  const family = ([name, list], few) => {
+    if (list.length === 1) return row(list[0]);
+    const open = isOpen(name, few);
+    return `<div class="cap-fam ${open ? 'open' : ''}" data-fam="${esc(name)}"><button type="button" class="cap-head" data-c="fam" aria-expanded="${open}"><b>${esc(name)}</b><small>${list.length} versions<span class="fam-n">${badge(list)}</span></small><i>${open ? '▴' : '▾'}</i></button>
+      ${open ? `<div class="cap-vers">${list.map((g) => row(g, true)).join('')}</div>` : ''}</div>`;
   };
   const draw = () => {
     const words = fold(query).split(/\s+/).filter(Boolean);
     const free = !words.length && !sel.kind.size && !sel.cr.size && !sel.type.size;
-    groups = group(all.filter((x) => {
+    groups = merge(all.filter((x) => {
       if (sel.type.size && !sel.type.has(x.m.type)) return false;
       if (sel.cr.size && ![...sel.cr].some((i) => QUICK[i][1].some((v) => CR_TESTS[v](x.m.cr)))) return false;
       if (sel.kind.size && ![...sel.kind].every((i) => kinds[i][1](...x.cap))) return false;
       const text = words.length ? fold(`${x.cap.join(' ')} ${x.m.fr} ${x.m.alt || ''}`) : '';
       return words.every((w) => text.includes(w));
-    })).sort(byName);
+    }));
+    const fams = new Map();
+    for (const g of groups) { const n = base(g); if (fams.has(n)) fams.get(n).push(g); else fams.set(n, [g]); }
+    for (const l of fams.values()) l.sort((a, b) => power(a) - power(b) || cr(a) - cr(b));
     // ce qui est dans le nom passe avant ce qui n'est que dans le texte
-    if (words.length) groups = [...groups.filter((g) => words.every((w) => fold(g[0].cap[0]).includes(w))), ...groups.filter((g) => !words.every((w) => fold(g[0].cap[0]).includes(w)))];
-    const common = free && groups.length > 30 ? [...groups].sort((a, b) => b.length - a.length).slice(0, 8).filter((g) => g.length > 2) : [];
-    const count = `${groups.length} capacité${groups.length > 1 ? 's' : ''}`;
-    $('.cap-list').innerHTML = (common.length ? `<h4 class="pk-sec">Les plus courantes</h4>${common.map(row).join('')}` : '')
-      + (groups.length ? `<h4 class="pk-sec">${common.length ? `Toutes (${count})` : count}</h4>${groups.map(row).join('')}` : '<p class="empty">Aucune capacité ne correspond.</p>');
+    const far = ([n]) => (words.length && !words.some((w) => fold(n).includes(w)) ? 1 : 0);
+    const list = [...fams].sort((a, b) => far(a) - far(b) || a[0].localeCompare(b[0], 'fr'));
+    const few = groups.length <= 8 || list.length === 1;
+    // raccourci pour les traits : partagés tels quels par beaucoup de monstres
+    const common = free && key === 'tr' ? [...groups].sort((a, b) => b.length - a.length).slice(0, 8) : [];
+    const count = `${list.length} nom${list.length > 1 ? 's' : ''}, ${groups.length} version${groups.length > 1 ? 's' : ''}`;
+    $('.cap-list').innerHTML = (common.length ? `<h4 class="pk-sec">Les plus courants</h4>${common.map((g) => row(g)).join('')}` : '')
+      + (groups.length ? `<h4 class="pk-sec">${common.length ? `Tous (${count})` : count}</h4>${list.map((f) => family(f, few)).join('')}` : '<p class="empty">Aucune capacité ne correspond.</p>');
+    shownFams = fams;
+    shownFew = few;
     for (const b of dlg.querySelectorAll('[data-g]')) { const on = sel[b.dataset.g].has(b.dataset.v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
     cart();
   };
+  let shownFams = new Map();
+  let shownFew = false;
   const cart = () => {
     $('.pk-cart').innerHTML = chosen.size ? [...chosen.values()].map((x) => esc(x.cap[0])).join(', ') : '<span class="hint">Touche + pour choisir</span>';
     $('[data-c=add]').textContent = chosen.size ? `Ajouter (${chosen.size})` : 'Ajouter';
@@ -97,7 +130,7 @@ export function pickCaps({ list, title, to, have = [] }) {
   return new Promise((resolve) => {
     let result = null;
     dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
-    $('[name=q]').addEventListener('input', (e) => { query = e.target.value; draw(); $('.pk-scroll').scrollTop = 0; });
+    $('[name=q]').addEventListener('input', (e) => { query = e.target.value; folds.clear(); draw(); $('.pk-scroll').scrollTop = 0; });
     $('[name=q]').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
     $('[name=fit]').addEventListener('change', (e) => { fit = e.target.checked; draw(); });
     dlg.addEventListener('click', (e) => {
@@ -106,6 +139,7 @@ export function pickCaps({ list, title, to, have = [] }) {
       if (b.dataset.g) {
         const s = sel[b.dataset.g];
         if (!s.delete(b.dataset.v)) s.add(b.dataset.v);
+        folds.clear();
         draw();
         $('.pk-scroll').scrollTop = 0;
         return;
@@ -113,6 +147,13 @@ export function pickCaps({ list, title, to, have = [] }) {
       const r = b.closest('.pk-row');
       const g = r && groups[r.dataset.i];
       switch (b.dataset.c) {
+        case 'fam': {
+          const box = b.closest('.cap-fam');
+          const name = box.dataset.fam;
+          folds.set(name, !isOpen(name, shownFew));
+          box.outerHTML = family([name, shownFams.get(name)], shownFew);
+          break;
+        }
         case 'open': {
           const open = r.querySelector('.cap-txt').classList.toggle('cut') === false;
           if (open) opened.add(g[0].key); else opened.delete(g[0].key);
@@ -130,6 +171,7 @@ export function pickCaps({ list, title, to, have = [] }) {
             p.setAttribute('aria-pressed', on);
             p.setAttribute('aria-label', `${on ? 'Retirer' : 'Choisir'} ${g[0].cap[0]}`);
           }
+          for (const h of dlg.querySelectorAll('.cap-fam')) h.querySelector('.fam-n').textContent = badge(shownFams.get(h.dataset.fam));
           cart();
           break;
         }

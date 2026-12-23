@@ -124,16 +124,23 @@ def parse(path):
         last = (x['rea'] or x['act'] or x['tr'])[-1]
         cut = re.split(BEASTS, last[1], maxsplit=1)
         if len(cut) > 1: last[1], x['info'] = cut
-    fix = lambda t: t.replace('enseigne-ments', 'enseignements').replace('grogne-ments', 'grognements')
+    def fix(t):
+        for a, b in TYPOS: t = t.replace(a, b)
+        return t
     for x in mons:
         x['info'] = fix(x.get('info', ''))
-        for k in ('tr', 'act', 'rea', 'leg', 'var'): x[k] = [[n, fix(d)] for n, d in x[k]]
+        for k in ('tr', 'act', 'rea', 'leg', 'var'): x[k] = [[fix(n), fix(d)] for n, d in x[k]]
     return mons
 
 
 # Fin du texte de règles de la dernière action d'un PNJ
 NPC = (r"(dégâts \w+\.|arme de corps à corps\.|attaque de corps à corps\.|en cas de réussite\.|crosse des druides\.)\s"
        r"(?=(?:Les|Le|L'|On|Il faut|Experts|Issus|Dirigeants|La catégorie)\b)")
+
+# Coquilles du PDF (césures, accords, espaces)
+TYPOS = (('enseigne-ments', 'enseignements'), ('grogne-ments', 'grognements'), ('Déluge(', 'Déluge ('), ('maximum de point de vie', 'maximum de points de vie'),
+         ('Si La tarasque', 'Si la tarasque'), ('avec un arme de', 'avec une arme de'), ('Le nuée est', 'La nuée est'),
+         ("L'éclaireur est avantagé aux tests de Sagesse (Perception) qui font intervenir l'ouïe ou l'odorat", "L'éclaireur est avantagé aux tests de Sagesse (Perception) qui font intervenir l'ouïe ou la vue"))
 
 # Début de la présentation d'une bête, à la suite de sa dernière capacité
 BEASTS = r'\s(?=(?:' + '|'.join((
