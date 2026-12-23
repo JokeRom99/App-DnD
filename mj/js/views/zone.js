@@ -1,4 +1,4 @@
-// Dégâts multiples : un montant, plusieurs cibles, chacune avec son jet de sauvegarde et ses résistances.
+// Dégâts ou soins multiples : un montant, plusieurs cibles ; pour les dégâts, chacune a son jet de sauvegarde et ses résistances.
 import { esc, toast, modal } from '../../../js/ui.js';
 import * as F from '../fight.js';
 import { monster } from '../monsters.js';
@@ -38,34 +38,38 @@ export function byOptions(f, chosen) {
   return `<option value="">Non précisé</option>${f.list.map((c) => `<option value="${c.uid}" ${c.uid === chosen ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}`;
 }
 
-/** Ouvre la saisie. opts : { by, to } proposés (sinon : la créature dont c'est le tour, aucune cible). Renvoie vrai si des dégâts ont été appliqués. */
-export async function zoneDialog({ by = F.fight().turn, to = [] } = {}) {
+/** Ouvre la saisie. opts : { by, to, heal } proposés (sinon : la créature dont c'est le tour, aucune cible, dégâts). Renvoie vrai si quelque chose a été appliqué. */
+export async function zoneDialog({ by = F.fight().turn, to = [], heal = false } = {}) {
   const f = F.fight();
-  const list = f.list.filter((c) => !F.isOut(c));
+  const list = f.list; // les vaincus ne sont proposés que pour les soins
   const line = (c) => {
     const m = c.kind === 'm' && monster(c.ref);
     const def = m ? [['Vulnérable', m.vul], ['Résiste', m.res], ['Immunisé', m.imm]].filter((x) => x[1]).map(([t, x]) => `<b>${t} :</b> ${esc(x)}`).join('<br>') : '';
-    return `<li class="zn" data-uid="${c.uid}"><label class="zn-name"><input type="checkbox" name="to" value="${c.uid}" ${to.includes(c.uid) ? 'checked' : ''}><span>${esc(c.name)} <small>${c.hp} PV</small></span><output></output></label>
+    return `<li class="zn" data-uid="${c.uid}"><label class="zn-name"><input type="checkbox" name="to" value="${c.uid}" ${to.includes(c.uid) ? 'checked' : ''}><span>${esc(c.name)} <small>${F.isOut(c) ? 'vaincu' : `${c.hp}/${c.max} PV`}</small></span><output></output></label>
       <div class="zn-opts"><label class="chip"><input type="checkbox" name="s-${c.uid}" value="1">Jet réussi</label>
       <select name="m-${c.uid}" aria-label="Résistance de ${esc(c.name)}">${MODS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
       ${def ? `<p class="hint">${def}</p>` : ''}</div></li>`;
   };
   const read = (d) => {
     const fd = new FormData(d.querySelector('form'));
+    const healing = fd.get('mode') === 'heal';
+    const to = fd.getAll('to').filter((uid) => healing || !F.isOut(F.creature(uid)));
     const n = Math.min(9999, Math.max(0, parseInt(fd.get('n'), 10) || 0));
-    return { by: fd.get('by') || null, type: fd.get('type'), n, hits: fd.getAll('to').map((uid) => {
+    return { by: fd.get('by') || null, type: fd.get('type'), n, healing, hits: to.map((uid) => {
+      if (healing) { const c = F.creature(uid); return { uid, n: Math.min(n, c.max - c.hp) }; }
       const saved = fd.get(`s-${uid}`) === '1';
       const mod = fd.get(`m-${uid}`);
       return { uid, n: zoneAmount(n, saved, fd.get('half'), mod), why: [saved && 'jet réussi', WORD[mod]].filter(Boolean).join(', ') };
     }) };
   };
   const r = await modal({
-    title: 'Dégâts multiples',
-    body: `<label class="field">Infligés par <select name="by">${byOptions(f, by)}</select></label>
-      <div class="row two zn-top"><label class="field">Dégâts <input type="number" inputmode="numeric" name="n" min="0" max="9999" placeholder="Total" enterkeyhint="done"></label>
-      <label class="field">Type <select name="type">${typeOptions()}</select></label></div>
-      <p class="zn-q">Si le jet de sauvegarde est réussi :</p>
-      <div class="segmented"><label><input type="radio" name="half" value="half" checked> Moitié</label><label><input type="radio" name="half" value="none"> Aucun dégât</label></div>
+    title: 'Plusieurs cibles',
+    body: `<div class="segmented zn-mode"><label><input type="radio" name="mode" value="dmg" ${heal ? '' : 'checked'}> Dégâts</label><label><input type="radio" name="mode" value="heal" ${heal ? 'checked' : ''}> Soins</label></div>
+      <label class="field"><span class="zn-by"></span> <select name="by">${byOptions(f, by)}</select></label>
+      <div class="row two zn-top"><label class="field"><span class="zn-n"></span> <input type="number" inputmode="numeric" name="n" min="0" max="9999" placeholder="Total" enterkeyhint="done"></label>
+      <label class="field zn-dmg">Type <select name="type">${typeOptions()}</select></label></div>
+      <div class="zn-dmg"><p class="zn-q">Si le jet de sauvegarde est réussi :</p>
+      <div class="segmented"><label><input type="radio" name="half" value="half" checked> Moitié</label><label><input type="radio" name="half" value="none"> Aucun dégât</label></div></div>
       <h4>Cibles</h4>
       <div class="chips"><button type="button" class="chip" data-all="foe">Tous les monstres</button><button type="button" class="chip" data-all="pc">Tous les joueurs</button><button type="button" class="chip" data-all="">Aucune</button></div>
       <ul class="zn-list">${list.map(line).join('')}</ul>`,
@@ -75,11 +79,16 @@ export async function zoneDialog({ by = F.fight().turn, to = [] } = {}) {
       const ok = d.querySelector('footer .primary');
       const draw = () => {
         const v = read(d);
+        for (const x of d.querySelectorAll('.zn-dmg')) x.hidden = v.healing;
+        d.querySelector('.zn-by').textContent = v.healing ? 'Donnés par' : 'Infligés par';
+        d.querySelector('.zn-n').textContent = v.healing ? 'PV rendus à chacun' : 'Dégâts';
+        d.classList.toggle('healing', v.healing);
         for (const li of d.querySelectorAll('.zn')) {
           const h = v.hits.find((x) => x.uid === li.dataset.uid);
           li.classList.toggle('on', !!h);
-          li.querySelector('.zn-opts').hidden = !h;
-          li.querySelector('output').textContent = h && v.n ? `−${h.n}` : '';
+          li.hidden = !v.healing && F.isOut(F.creature(li.dataset.uid));
+          li.querySelector('.zn-opts').hidden = !h || v.healing;
+          li.querySelector('output').textContent = !h || !v.n ? '' : !v.healing ? `−${h.n}` : h.n ? `+${h.n}` : 'PV au max';
         }
         ok.disabled = !v.n || !v.hits.length;
         ok.textContent = v.hits.length ? `Appliquer (${v.hits.length})` : 'Appliquer';
@@ -107,7 +116,7 @@ export async function zoneDialog({ by = F.fight().turn, to = [] } = {}) {
         const k = b.dataset.all;
         for (const c of list) {
           const box = d.querySelector(`[name=to][value="${c.uid}"]`);
-          if (!k) box.checked = false; else if ((c.kind === 'pc') === (k === 'pc')) box.checked = true;
+          if (!k) box.checked = false; else if (!F.isOut(c) && (c.kind === 'pc') === (k === 'pc')) box.checked = true;
         }
         d.setAttribute('data-dirty', '');
         draw();
@@ -119,12 +128,13 @@ export async function zoneDialog({ by = F.fight().turn, to = [] } = {}) {
   F.change(() => {
     for (const h of r.hits) {
       const c = F.creature(h.uid);
+      if (r.healing) { F.heal(c, h.n, { by: r.by }); continue; }
       const dc = F.damage(c, h.n, { by: r.by, why: h.why, type: r.type });
       if (dc) conc.push([c, dc]);
     }
   });
   const lost = conc.filter((x) => x[1] === 'lost').map(([c]) => c.name);
-  toast(lost.length ? `Concentration perdue : ${lost.join(', ')}` : `Dégâts appliqués à ${r.hits.length} cible${r.hits.length > 1 ? 's' : ''}`);
+  toast(lost.length ? `Concentration perdue : ${lost.join(', ')}` : `${r.healing ? 'Soins' : 'Dégâts'} appliqués à ${r.hits.length} cible${r.hits.length > 1 ? 's' : ''}`);
   for (const [c, dc] of conc) if (dc !== 'lost') await concentrationDialog(c, dc);
   return true;
 }

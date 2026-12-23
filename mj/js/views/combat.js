@@ -246,7 +246,7 @@ function row(c, turn) {
     </div>
     ${c.note ? `<p class="f-note">${esc(c.note)}</p>` : ''}
     ${condChips(c)}
-    ${turn ? '<div class="turn-acts"><button data-act="cap">＋ Sort / capacité</button><button data-act="zone">Dégâts multiples</button></div>' : ''}
+    ${turn ? '<div class="turn-acts"><button data-act="cap">＋ Sort / capacité</button><button data-act="zone" aria-label="Dégâts ou soins sur plusieurs cibles">Multiple</button></div>' : ''}
     ${turn && (m || c.kind === 'pc') ? `<details class="cur-sheet" ${showSheet ? 'open' : ''}><summary>${m ? 'Actions et fiche' : 'Fiche du joueur'}</summary>${m ? statBlock(m) : playerSheet(c.ref)}</details>` : ''}
   </li>`;
 }

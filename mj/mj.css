@@ -308,3 +308,6 @@ dialog.zone-dlg, dialog.zone-dlg form { max-height: 94dvh; }
 .st .nil { color: #7d6a58; }
 .st.cross { width: auto; min-width: 100%; } .st.cross th:first-child { position: sticky; left: 0; background: #24110c; width: 6.5rem; min-width: 6.5rem; max-width: 6.5rem; }
 .st.cross thead th:not(:first-child) { min-width: 4.2rem; max-width: 6rem; overflow-wrap: anywhere; }
+[hidden].zn, [hidden].zn-dmg { display: none; }
+.zn-mode label { flex: 1; } .zone-dlg.healing .zn-top { grid-template-columns: 1fr; }
+.healing .zn-name output { color: #8fd69a; } .healing .zn.on { border-color: #6fbf73; background: #14261a; }

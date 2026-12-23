@@ -186,7 +186,7 @@ export async function capDialog(uid) {
       <label class="field">Quoi ? <input name="x" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="Choisis ci-dessous ou écris"></label>
       <div class="chips jr-caps"></div>
       <details class="rule"><summary>Cible (facultatif)</summary><div class="chips">${f.list.filter((c) => !F.isOut(c)).map((c) => `<label class="chip"><input type="checkbox" name="to" value="${c.uid}">${esc(c.name)}</label>`).join('')}</div></details>`,
-    buttons: [{ label: 'Noter', primary: true, value: (d) => read(d) }, { label: 'Noter et infliger des dégâts', value: (d) => ({ ...read(d), zone: true }) }, { label: 'Annuler', value: null }],
+    buttons: [{ label: 'Noter', primary: true, value: (d) => read(d) }, { label: 'Noter, puis dégâts ou soins', value: (d) => ({ ...read(d), zone: true }) }, { label: 'Annuler', value: null }],
     onOpen: (d) => {
       const input = d.querySelector('[name=x]');
       const ok = d.querySelectorAll('footer button:not(:last-child)');
@@ -224,6 +224,6 @@ export async function capDialog(uid) {
   });
   if (!r?.x) return false;
   F.change(() => F.log({ k: 'cap', u: r.u, x: r.x, ...(r.spell && { spell: 1 }), ...(r.to.length && { to: r.to }) }));
-  if (r.zone) await zoneDialog({ by: r.u, to: r.to }); else toast('Noté dans le journal');
+  if (r.zone) await zoneDialog({ by: r.u, to: r.to, heal: /soin|guérison/i.test(r.x) }); else toast('Noté dans le journal');
   return true;
 }
