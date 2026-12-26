@@ -172,63 +172,118 @@ def _police(nom, taille):
 
 
 def couper_lignes(texte, police, largeur):
-    """Retour à la ligne automatique, en gardant ceux de l'utilisateur."""
+    """Retour à la ligne automatique : renvoie les positions (début, fin) de chaque ligne."""
     lignes = []
+    position = 0
     for paragraphe in texte.split("\n"):
-        ligne = ""
+        debut = fin = position
+        premier = True
         for mot in paragraphe.split(" "):
-            essai = f"{ligne} {mot}" if ligne else mot
-            if police.getlength(essai) <= largeur:
-                ligne = essai
-                continue
-            if ligne:
-                lignes.append(ligne)
+            fin_mot = position + len(mot)
+            if not premier and police.getlength(texte[debut:fin_mot]) > largeur:
+                lignes.append((debut, fin))
+                debut = position
             # Mot plus large que l'écran : on le coupe.
-            while len(mot) > 1 and police.getlength(mot) > largeur:
-                n = len(mot) - 1
-                while n > 1 and police.getlength(mot[:n]) > largeur:
-                    n -= 1
-                lignes.append(mot[:n])
-                mot = mot[n:]
-            ligne = mot
-        lignes.append(ligne)
+            while fin_mot - debut > 1 and police.getlength(texte[debut:fin_mot]) > largeur:
+                coupe = fin_mot - 1
+                while coupe - debut > 1 and police.getlength(texte[debut:coupe]) > largeur:
+                    coupe -= 1
+                lignes.append((debut, coupe))
+                debut = coupe
+            fin = fin_mot
+            position = fin_mot + 1  # l'espace ou le retour à la ligne qui suit
+            premier = False
+        lignes.append((debut, fin))
     return lignes
+
+
+class MiseEnPage:
+    """Place le texte dans l'image, et fait le lien entre pixels et caractères."""
+
+    def __init__(self, texte, nom_police, taille, contour, horizontal, vertical):
+        # Remplacés un pour un : les positions restent celles du texte saisi.
+        self.texte = texte.replace("\t", " ").replace("\r", " ")
+        self._composer(nom_police, taille, contour)
+        # Un texte trop long est réduit à la plus grande taille qui tient dans l'écran.
+        if self.hauteur > HAUTEUR - 2 * MARGE:
+            petite, grande = 10, taille
+            while grande - petite > 1:
+                milieu = (petite + grande) // 2
+                self._composer(nom_police, milieu, contour)
+                if self.hauteur <= HAUTEUR - 2 * MARGE:
+                    petite = milieu
+                else:
+                    grande = milieu
+            self._composer(nom_police, petite, contour)
+
+        haut = {"Haut": MARGE, "Milieu": (HAUTEUR - self.hauteur) / 2,
+                "Bas": HAUTEUR - MARGE - self.hauteur}[vertical]
+        part = {"Gauche": 0, "Centre": 0.5, "Droite": 1}[horizontal]
+        self.lignes = []  # (début, fin, x, y du haut de la ligne)
+        for n, (debut, fin) in enumerate(self._coupes):
+            libre = LARGEUR - 2 * MARGE - self.police.getlength(self.texte[debut:fin])
+            self.lignes.append((debut, fin, MARGE + libre * part, haut + n * self.pas))
+
+    def _composer(self, nom_police, taille, contour):
+        self.police = _police(nom_police, taille)
+        self.contour = max(2, taille // 20) if contour else 0
+        self.ascendante, descendante = self.police.getmetrics()
+        self.hauteur_ligne = self.ascendante + descendante
+        self.pas = self.hauteur_ligne + taille // 10
+        self._coupes = couper_lignes(self.texte, self.police, LARGEUR - 2 * MARGE)
+        self.hauteur = self.pas * (len(self._coupes) - 1) + self.hauteur_ligne
+
+    def ligne_de(self, position):
+        """Numéro de la ligne affichée qui contient cette position du texte."""
+        return max(n for n, ligne in enumerate(self.lignes) if n == 0 or ligne[0] <= position)
+
+    def _x(self, n, position):
+        debut, fin, x, _ = self.lignes[n]
+        return x + self.police.getlength(self.texte[debut:max(debut, min(position, fin))])
+
+    def curseur(self, position):
+        """Coordonnées (x, haut, bas) du curseur placé à cette position."""
+        n = self.ligne_de(position)
+        y = self.lignes[n][3]
+        return self._x(n, position), y, y + self.hauteur_ligne
+
+    def position_dans_ligne(self, n, x):
+        n = max(0, min(n, len(self.lignes) - 1))
+        debut, fin, *_ = self.lignes[n]
+        # Après un mot coupé, la fin de la ligne est aussi le début de la suivante.
+        if n + 1 < len(self.lignes) and self.lignes[n + 1][0] == fin and fin > debut:
+            fin -= 1
+        return min(range(debut, fin + 1), key=lambda i: abs(self._x(n, i) - x))
+
+    def position_a(self, x, y):
+        """Position du texte la plus proche d'un point de l'image."""
+        return self.position_dans_ligne(int((y - self.lignes[0][3]) // self.pas), x)
+
+    def surlignage(self, debut, fin):
+        """Rectangles couvrant le texte sélectionné."""
+        for n, (d, f, _, y) in enumerate(self.lignes):
+            if debut <= f and fin > d:
+                gauche, droite = self._x(n, max(debut, d)), self._x(n, fin)
+                yield gauche, y, max(droite, gauche + 8), y + self.hauteur_ligne
+
+
+@lru_cache(maxsize=16)
+def _mise_en_page(*reglages):
+    return MiseEnPage(*reglages)
+
+
+def mise_en_page(e):
+    return _mise_en_page(e.texte, e.police, e.taille, e.contour, e.horizontal, e.vertical)
 
 
 def dessiner(ecran, dossier_images):
     chemin = str(Path(dossier_images) / ecran.image) if ecran.image else ""
     image = _fond(chemin, ecran.cadrage, ecran.fond).copy()
-    texte = ecran.texte.strip("\n")
-    if not texte.strip():
-        return image
-
+    page = mise_en_page(ecran)
     dessin = ImageDraw.Draw(image)
-    alignement = {"Gauche": "left", "Centre": "center", "Droite": "right"}[ecran.horizontal]
-
-    def composer(taille):
-        police = _police(ecran.police, taille)
-        contour = max(2, taille // 20) if ecran.contour else 0
-        lignes = "\n".join(couper_lignes(texte, police, LARGEUR - 2 * MARGE - 2 * contour))
-        options = dict(font=police, align=alignement, stroke_width=contour, spacing=taille // 6)
-        return lignes, options, dessin.multiline_textbbox((0, 0), lignes, **options)
-
-    # Un texte trop long est réduit à la plus grande taille qui tient dans l'écran.
-    lignes, options, (g, h, d, b) = composer(ecran.taille)
-    if b - h > HAUTEUR - 2 * MARGE:
-        petite, grande = 10, ecran.taille
-        while grande - petite > 1:
-            milieu = (petite + grande) // 2
-            _, _, (_, h, _, b) = composer(milieu)
-            if b - h <= HAUTEUR - 2 * MARGE:
-                petite = milieu
-            else:
-                grande = milieu
-        lignes, options, (g, h, d, b) = composer(petite)
-
-    x = {"Gauche": MARGE, "Centre": (LARGEUR - (d - g)) / 2, "Droite": LARGEUR - MARGE - (d - g)}
-    y = {"Haut": MARGE, "Milieu": (HAUTEUR - (b - h)) / 2, "Bas": HAUTEUR - MARGE - (b - h)}
-    r, v, bl = ImageColor.getrgb(ecran.couleur)[:3]
-    clair = 0.299 * r + 0.587 * v + 0.114 * bl > 128
-    dessin.multiline_text((x[ecran.horizontal] - g, y[ecran.vertical] - h), lignes,
-                          fill=ecran.couleur, stroke_fill="black" if clair else "white", **options)
+    r, v, b = ImageColor.getrgb(ecran.couleur)[:3]
+    contour = "black" if 0.299 * r + 0.587 * v + 0.114 * b > 128 else "white"
+    for debut, fin, x, y in page.lignes:
+        dessin.text((x, y + page.ascendante), page.texte[debut:fin], font=page.police, anchor="ls",
+                    fill=ecran.couleur, stroke_width=page.contour, stroke_fill=contour)
     return image

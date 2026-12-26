@@ -2,15 +2,19 @@
 
 import copy
 import sys
+import time
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
 from diffusion import Diffuseur
-from ecrans import CADRAGES, HORIZONTAL, POLICES, VERTICAL, Ecran, Sauvegarde, dessiner
+from ecrans import (CADRAGES, HAUTEUR, HORIZONTAL, LARGEUR, POLICES, VERTICAL, Ecran,
+                    Sauvegarde, dessiner, mise_en_page)
 
-APERCU = (640, 360)
+TAILLES = (30, 40, 50, 60, 70, 80, 100, 120, 150, 200, 300)
+AIDE = "Clique sur l'image pour écrire dessus."
+AIDE_EDITION = "Tape ton texte directement sur l'image. Échap pour terminer."
 
 
 class Application(tk.Tk):
@@ -25,7 +29,9 @@ class Application(tk.Tk):
         self._remplissage = False  # vrai pendant que le code remplit les champs
         self._minuteur_auto = None
         self._minuteur_sauvegarde = None
-        self._derniere_image = None
+        self._debut_clignotement = 0.0
+        self._edition = False  # vrai quand on écrit sur l'aperçu
+        self._dernier_apercu = None
         self._dernier_etat = None
 
         self.v_fondu = tk.BooleanVar(value=bool(reglages.get("fondu", True)))
@@ -35,15 +41,14 @@ class Application(tk.Tk):
         self._construire()
         self._remplir_liste()
         self.aller_a(0, fondu=False)
+        self.liste.focus_set()
 
         self.bind("<Left>", lambda e: self._touche(e, -1))
         self.bind("<Right>", lambda e: self._touche(e, 1))
         # Touches des télécommandes de présentation : actives partout.
         self.bind("<Prior>", lambda e: self.decaler(-1))
         self.bind("<Next>", lambda e: self.decaler(1))
-        # Quitter le champ de saisie, pour que les flèches changent à nouveau d'écran.
         self.bind("<Escape>", lambda e: self.liste.focus_set())
-        self.apercu.bind("<Button-1>", lambda e: self.liste.focus_set())
         self.protocol("WM_DELETE_WINDOW", self.quitter)
         self._rafraichir()
 
@@ -65,6 +70,7 @@ class Application(tk.Tk):
         self.liste.pack(side="left", fill="both", expand=True)
         barre.config(command=self.liste.yview)
         self.liste.bind("<<ListboxSelect>>", self._choix_liste)
+        self.liste.bind("<FocusIn>", lambda e: self._changer_edition(False))
         boutons = ttk.Frame(gauche)
         boutons.pack(fill="x", pady=(6, 0))
         for i, (texte, action) in enumerate((
@@ -76,8 +82,8 @@ class Application(tk.Tk):
                 row=i // 2, column=i % 2, sticky="ew", padx=1, pady=1)
         boutons.columnconfigure((0, 1), weight=1)
 
-        self.apercu = tk.Label(droite, bd=0, bg="black")
-        self.apercu.pack()
+        self._construire_outils(droite)
+        self._construire_apercu(droite)
 
         navigation = ttk.Frame(droite)
         navigation.pack(fill="x", pady=8)
@@ -91,43 +97,6 @@ class Application(tk.Tk):
         ttk.Label(navigation, text="s").pack(side="left")
         self.v_delai.trace_add("write", lambda *_: (self._relancer_auto(), self._programmer_sauvegarde()))
 
-        edition = ttk.LabelFrame(droite, text="Écran sélectionné", padding=8)
-        edition.pack(fill="x")
-        self.texte = tk.Text(edition, height=4, width=60, wrap="word", undo=True)
-        self.texte.pack(fill="x")
-        self.texte.bind("<<Modified>>", self._texte_modifie)
-
-        self.v_police, self.v_taille = tk.StringVar(), tk.StringVar()
-        self.v_horizontal, self.v_vertical = tk.StringVar(), tk.StringVar()
-        self.v_cadrage, self.v_contour = tk.StringVar(), tk.BooleanVar()
-
-        ligne = ttk.Frame(edition)
-        ligne.pack(fill="x", pady=(8, 0))
-        self._choix(ligne, self.v_police, list(POLICES), 16)
-        ttk.Label(ligne, text="Taille").pack(side="left")
-        ttk.Spinbox(ligne, from_=10, to=400, increment=5, width=5,
-                    textvariable=self.v_taille).pack(side="left", padx=(4, 8))
-        self.b_couleur = tk.Button(ligne, text="Couleur", width=9,
-                                   command=lambda: self._choisir_couleur("couleur"))
-        self.b_couleur.pack(side="left", padx=(0, 8))
-        ttk.Checkbutton(ligne, text="Contour", variable=self.v_contour).pack(side="left", padx=(0, 8))
-        self._choix(ligne, self.v_horizontal, HORIZONTAL, 7)
-        self._choix(ligne, self.v_vertical, VERTICAL, 7)
-
-        ligne = ttk.Frame(edition)
-        ligne.pack(fill="x", pady=(8, 0))
-        ttk.Button(ligne, text="Choisir une image…", command=self.choisir_image).pack(side="left", padx=(0, 4))
-        self.b_retirer = ttk.Button(ligne, text="Retirer l'image", command=self.retirer_image)
-        self.b_retirer.pack(side="left", padx=(0, 8))
-        self._choix(ligne, self.v_cadrage, CADRAGES, 13)
-        self.b_fond = tk.Button(ligne, text="Fond", width=9,
-                                command=lambda: self._choisir_couleur("fond"))
-        self.b_fond.pack(side="left")
-
-        for variable in (self.v_police, self.v_taille, self.v_horizontal,
-                         self.v_vertical, self.v_cadrage, self.v_contour):
-            variable.trace_add("write", self._option_modifiee)
-
         bas = ttk.Frame(droite)
         bas.pack(fill="x", pady=(10, 0))
         self.b_diffuser = tk.Button(bas, width=24, font=("", 11, "bold"), command=self.basculer_diffusion)
@@ -135,10 +104,176 @@ class Application(tk.Tk):
         self.l_etat = ttk.Label(bas)
         self.l_etat.pack(side="left", padx=10)
 
-    @staticmethod
-    def _choix(parent, variable, valeurs, largeur):
-        ttk.Combobox(parent, textvariable=variable, values=valeurs, width=largeur,
-                     state="readonly").pack(side="left", padx=(0, 8))
+    def _construire_outils(self, parent):
+        self.v_police, self.v_taille = tk.StringVar(), tk.StringVar()
+        self.v_horizontal, self.v_vertical = tk.StringVar(), tk.StringVar()
+        self.v_cadrage, self.v_contour = tk.StringVar(), tk.BooleanVar()
+
+        barre = ttk.Frame(parent)
+        barre.pack(fill="x", pady=(0, 8))
+        police = ttk.Combobox(barre, textvariable=self.v_police, values=list(POLICES),
+                              width=16, state="readonly")
+        police.pack(side="left")
+        ttk.Label(barre, text="Taille").pack(side="left", padx=(8, 4))
+        taille = ttk.Combobox(barre, textvariable=self.v_taille, values=TAILLES, width=4)
+        taille.pack(side="left")
+        for liste in (police, taille):
+            liste.bind("<<ComboboxSelected>>", lambda e: self._rendre_focus())
+        taille.bind("<Return>", lambda e: self._rendre_focus())
+        self.b_couleur = tk.Button(barre, text="Couleur", width=8,
+                                   command=lambda: self._choisir_couleur("couleur"))
+        self.b_couleur.pack(side="left", padx=8)
+        self.b_image = ttk.Button(barre, width=18, command=self.choisir_image)
+        self.b_image.pack(side="left")
+        self.b_retirer = ttk.Button(barre, text="Retirer l'image", command=self.retirer_image)
+        self.b_retirer.pack(side="left", padx=4)
+
+        plus = ttk.Menubutton(barre, text="Plus d'options")
+        plus.pack(side="right")
+        menu = tk.Menu(plus, tearoff=False)
+        plus.config(menu=menu)
+        menu.add_command(label="Couleur du fond…", command=lambda: self._choisir_couleur("fond"))
+        menu.add_checkbutton(label="Contour autour du texte", variable=self.v_contour)
+        for titre, variable, valeurs in (
+            ("Position horizontale", self.v_horizontal, HORIZONTAL),
+            ("Position verticale", self.v_vertical, VERTICAL),
+            ("Cadrage de l'image", self.v_cadrage, CADRAGES),
+        ):
+            sous_menu = tk.Menu(menu, tearoff=False)
+            for valeur in valeurs:
+                sous_menu.add_radiobutton(label=valeur, variable=variable, value=valeur)
+            menu.add_cascade(label=titre, menu=sous_menu)
+
+        for variable in (self.v_police, self.v_taille, self.v_horizontal,
+                         self.v_vertical, self.v_cadrage, self.v_contour):
+            variable.trace_add("write", self._option_modifiee)
+
+    def _construire_apercu(self, parent):
+        # Aperçu agrandi sur les écrans haute définition, réduit sur les petits.
+        zoom = min(self.winfo_fpixels("1i") / 96, (self.winfo_screenwidth() - 330) / 800,
+                   (self.winfo_screenheight() - 270) / 450)
+        largeur = int(800 * max(0.7, zoom))
+        self.taille_apercu = (largeur, largeur * HAUTEUR // LARGEUR)
+
+        cadre = tk.Frame(parent)
+        cadre.pack()
+        # Zone de texte cachée sous l'aperçu : elle reçoit le clavier et gère les accents,
+        # le copier-coller et l'annulation. Le curseur et la sélection sont dessinés sur l'aperçu.
+        self.texte = tk.Text(cadre, undo=True, wrap="none")
+        self.texte.place(x=4, y=4, width=20, height=20)
+        self.apercu = tk.Label(cadre, bd=0, cursor="xterm", highlightthickness=3)
+        self.apercu.pack()
+        self.apercu.lift()
+        self.l_aide = ttk.Label(parent, text=AIDE)
+        self.l_aide.pack(anchor="w", pady=(4, 0))
+
+        self.texte.bind("<<Modified>>", self._texte_modifie)
+        self.texte.bind("<FocusIn>", lambda e: self._changer_edition(True))
+        self.texte.bind("<Tab>", lambda e: "break")
+        self.texte.bind("<Control-a>", lambda e: self._tout_selectionner())
+        for touche, action in (("Up", lambda: self._vers_ligne(-1)), ("Down", lambda: self._vers_ligne(1)),
+                               ("Home", lambda: self._bord_de_ligne(0)), ("End", lambda: self._bord_de_ligne(1))):
+            self.texte.bind(f"<{touche}>", lambda e, a=action: self._placer_curseur(a()))
+            self.texte.bind(f"<Shift-{touche}>", lambda e, a=action: self._placer_curseur(a(), True))
+        self.apercu.bind("<Button-1>", self._clic)
+        self.apercu.bind("<Shift-Button-1>", lambda e: self._clic(e, True))
+        self.apercu.bind("<B1-Motion>", lambda e: self._placer_curseur(self._position_souris(e), True))
+        self.apercu.bind("<Double-Button-1>", self._double_clic)
+
+    # --- Écriture sur l'aperçu ---
+
+    def _changer_edition(self, active):
+        self._edition = active
+        self.l_aide.config(text=AIDE_EDITION if active else AIDE)
+        couleur = "#2f7de1" if active else "#888888"
+        self.apercu.config(highlightbackground=couleur, highlightcolor=couleur)
+
+    def _rendre_focus(self):
+        """Après un réglage, on reprend l'écriture là où on en était."""
+        (self.texte if self._edition else self.liste).focus_set()
+
+    def _ecriture_en_cours(self):
+        try:
+            return self.focus_get() is self.texte
+        except KeyError:  # une liste déroulante ouverte est inconnue de tkinter
+            return False
+
+    def _position_curseur(self, marque="insert"):
+        return len(self.texte.get("1.0", marque))
+
+    def _placer_curseur(self, position, selection=False):
+        # Procédures de Tk lui-même, pour rester cohérent avec Maj + flèches.
+        procedure = "tk::TextKeySelect" if selection else "tk::TextSetCursor"
+        self.tk.call(procedure, self.texte, f"1.0+{position}c")
+        self._reveil_curseur()
+        return "break"
+
+    def _reveil_curseur(self):
+        self._debut_clignotement = time.monotonic()
+
+    def _tout_selectionner(self):
+        self.texte.tag_add("sel", "1.0", "end-1c")
+        self.texte.mark_set("insert", "end-1c")
+        return "break"
+
+    def _vers_ligne(self, pas):
+        page, position = mise_en_page(self.ecran), self._position_curseur()
+        n = page.ligne_de(position) + pas
+        if not 0 <= n < len(page.lignes):
+            return 0 if n < 0 else len(page.texte)
+        return page.position_dans_ligne(n, page.curseur(position)[0])
+
+    def _bord_de_ligne(self, bord):
+        page = mise_en_page(self.ecran)
+        n = page.ligne_de(self._position_curseur())
+        return page.position_dans_ligne(n, LARGEUR if bord else 0)
+
+    def _position_souris(self, evenement):
+        bord = int(self.apercu["highlightthickness"])
+        zoom = LARGEUR / self.taille_apercu[0]
+        return mise_en_page(self.ecran).position_a((evenement.x - bord) * zoom, (evenement.y - bord) * zoom)
+
+    def _clic(self, evenement, selection=False):
+        self.texte.focus_set()
+        return self._placer_curseur(self._position_souris(evenement), selection)
+
+    def _double_clic(self, _):
+        self.texte.tag_remove("sel", "1.0", "end")
+        self.texte.tag_add("sel", "insert wordstart", "insert wordend")
+        self.texte.mark_set("insert", "insert wordend")
+        return "break"
+
+    def _dessiner_apercu(self, image):
+        """Affiche l'image diffusée, avec le curseur et la sélection visibles ici seulement."""
+        ecriture = self._ecriture_en_cours()
+        curseur = selection = None
+        if ecriture:
+            if self.texte.tag_ranges("sel"):
+                selection = self._position_curseur("sel.first"), self._position_curseur("sel.last")
+            elif (time.monotonic() - self._debut_clignotement) % 1 < 0.6:
+                curseur = self._position_curseur()
+        vide = not self.ecran.texte and not ecriture and not self.ecran.image
+        cle = (id(image), curseur, selection, vide)
+        if self._dernier_apercu and self._dernier_apercu[0] == cle:
+            return
+        vue = Image.fromarray(image).resize(self.taille_apercu)
+        zoom = self.taille_apercu[0] / LARGEUR
+        page = mise_en_page(self.ecran)
+        if selection:
+            voile = Image.new("RGB", vue.size, "#3390ff")
+            masque = Image.new("L", vue.size, 0)
+            for rectangle in page.surlignage(*selection):
+                ImageDraw.Draw(masque).rectangle([c * zoom for c in rectangle], fill=130)
+            vue.paste(voile, mask=masque)
+        if curseur is not None:
+            x, haut, bas = (c * zoom for c in page.curseur(curseur))
+            dessin = ImageDraw.Draw(vue)
+            dessin.rectangle([x - 2, haut, x + 1, bas], fill="black")
+            dessin.rectangle([x - 1, haut + 1, x, bas - 1], fill="white")
+        self._photo = ImageTk.PhotoImage(vue)
+        self.apercu.config(image=self._photo, text="Clique ici pour écrire" if vide else "",
+                           compound="center", fg="#999999", font=("", 16))
+        self._dernier_apercu = (cle, image)  # garder l'image évite qu'un id soit réutilisé
 
     # --- Navigation ---
 
@@ -148,6 +283,8 @@ class Application(tk.Tk):
 
     def aller_a(self, index, fondu=None):
         self.index = index % len(self.ecrans)
+        if self._edition:
+            self.liste.focus_set()
         self.liste.selection_clear(0, "end")
         self.liste.selection_set(self.index)
         self.liste.activate(self.index)
@@ -162,7 +299,7 @@ class Application(tk.Tk):
 
     def _touche(self, evenement, pas):
         # Dans un champ de saisie, les flèches déplacent le curseur.
-        if isinstance(evenement.widget, (tk.Text, ttk.Spinbox)):
+        if isinstance(evenement.widget, (tk.Text, ttk.Entry)):
             return None
         return self.decaler(pas)
 
@@ -172,12 +309,18 @@ class Application(tk.Tk):
             self.aller_a(choix[0])
 
     def _relancer_auto(self):
-        """Repart de zéro à chaque action, pour ne pas changer d'écran en pleine frappe."""
+        """Repart de zéro à chaque action. Le défilement attend la fin de l'écriture."""
         if self._minuteur_auto:
             self.after_cancel(self._minuteur_auto)
             self._minuteur_auto = None
         if self.v_auto.get():
-            self._minuteur_auto = self.after(self._delai() * 1000, lambda: self.decaler(1))
+            self._minuteur_auto = self.after(self._delai() * 1000, self._defiler)
+
+    def _defiler(self):
+        if self._ecriture_en_cours():
+            self._relancer_auto()
+        else:
+            self.decaler(1)
 
     def _delai(self):
         try:
@@ -206,7 +349,8 @@ class Application(tk.Tk):
         self._programmer_sauvegarde()
 
     def ajouter(self):
-        self._inserer(Ecran(texte="Nouveau texte"))
+        self._inserer(Ecran())
+        self.texte.focus_set()
 
     def dupliquer(self):
         self._inserer(copy.copy(self.ecran))
@@ -249,10 +393,11 @@ class Application(tk.Tk):
         self._actualiser_boutons()
 
     def _actualiser_boutons(self):
-        for bouton, couleur in ((self.b_couleur, self.ecran.couleur), (self.b_fond, self.ecran.fond)):
-            r, v, b = (c // 256 for c in self.winfo_rgb(couleur))
-            lisible = "black" if 0.299 * r + 0.587 * v + 0.114 * b > 128 else "white"
-            bouton.config(bg=couleur, fg=lisible, activebackground=couleur, activeforeground=lisible)
+        couleur = self.ecran.couleur
+        r, v, b = (c // 256 for c in self.winfo_rgb(couleur))
+        lisible = "black" if 0.299 * r + 0.587 * v + 0.114 * b > 128 else "white"
+        self.b_couleur.config(bg=couleur, fg=lisible, activebackground=couleur, activeforeground=lisible)
+        self.b_image.config(text="Changer l'image…" if self.ecran.image else "Ajouter une image…")
         self.b_retirer.state(["!disabled" if self.ecran.image else "disabled"])
 
     def _texte_modifie(self, _):
@@ -262,6 +407,7 @@ class Application(tk.Tk):
         contenu = self.texte.get("1.0", "end-1c")
         if not self._remplissage and contenu != self.ecran.texte:
             self.ecran.texte = contenu
+            self._reveil_curseur()
             self._apres_modification()
 
     def _option_modifiee(self, *_):
@@ -285,6 +431,7 @@ class Application(tk.Tk):
         if couleur:
             setattr(ecran, champ, couleur)
             self._apres_modification()
+        self._rendre_focus()
 
     def choisir_image(self):
         ecran = self.ecran
@@ -299,6 +446,7 @@ class Application(tk.Tk):
             messagebox.showerror("Image", f"Impossible d'ouvrir cette image.\n\n{erreur}")
             return
         self._apres_modification()
+        self._rendre_focus()
 
     def retirer_image(self):
         self.ecran.image = ""
@@ -339,11 +487,7 @@ class Application(tk.Tk):
             self.diffuseur.demarrer()
 
     def _rafraichir(self):
-        image = self.diffuseur.image_actuelle()
-        if image is not self._derniere_image:
-            self._derniere_image = image
-            self._photo = ImageTk.PhotoImage(Image.fromarray(image).resize(APERCU))
-            self.apercu.config(image=self._photo)
+        self._dessiner_apercu(self.diffuseur.image_actuelle())
         etat = self.diffuseur.etat
         if etat != self._dernier_etat:
             self._dernier_etat = etat

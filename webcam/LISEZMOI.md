@@ -13,9 +13,11 @@ Logiciel pour Windows qui envoie un diaporama (images, fonds unis et textes modi
 1. Cliquer sur **Démarrer la diffusion**.
 2. Dans Discord, Zoom ou Teams, choisir la caméra **OBS Virtual Camera**.
 
-- **L'écran sélectionné est celui qui est diffusé.** Le texte change en direct pendant la frappe.
-- Changer d'écran : boutons, clic dans la liste, flèches ← → (après la saisie d'un texte, appuyer d'abord sur Échap ou cliquer sur l'aperçu) ou Page préc. / Page suiv., qui sont aussi les touches des télécommandes de présentation. La fenêtre du logiciel doit être au premier plan.
-- **Défilement auto** : le délai repart de zéro à chaque modification.
+- **L'écran sélectionné est celui qui est diffusé.** Le texte change en direct pendant la frappe. Le curseur et la sélection ne sont visibles que dans le logiciel.
+- **Écrire** : cliquer sur l'aperçu et taper directement sur l'image. Échap pour terminer.
+- **Barre d'outils** : police, taille, couleur, image. Le reste (fond, contour, position, cadrage) est dans « Plus d'options ».
+- Changer d'écran : boutons, clic dans la liste, flèches ← → (quand on n'est pas en train d'écrire) ou Page préc. / Page suiv., qui sont aussi les touches des télécommandes de présentation. La fenêtre du logiciel doit être au premier plan.
+- **Défilement auto** : il attend tant qu'on est en train d'écrire.
 - Un texte trop long pour l'écran est réduit automatiquement.
 - Les écrans sont enregistrés tout seuls dans `%APPDATA%\DiffusionWebcam`, avec une copie des images.
 
