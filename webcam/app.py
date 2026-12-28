@@ -29,6 +29,7 @@ class Application(tk.Tk):
         self.diffuseur = Diffuseur()
         self.projet = reglages.get("projet") or None  # fichier du projet ouvert
         self.modifie = bool(reglages.get("modifie", False))  # depuis son dernier enregistrement
+        self.nom_propose = "Mon diaporama"
         self._remplissage = False  # vrai pendant que le code remplit les champs
         self._minuteur_auto = None
         self._minuteur_sauvegarde = None
@@ -72,6 +73,9 @@ class Application(tk.Tk):
         for titre, raccourci, touche, action in self._raccourcis:
             menu.add_command(label=titre, accelerator=raccourci, command=action)
             self.bind(touche, lambda e, a=action: a())
+        menu.insert_separator(2)
+        menu.insert_command(3, label="Importer un PDF (PowerPoint, Impress)…", command=self.importer_pdf)
+        menu.insert_separator(4)
         self.config(menu=barre)
 
     def _construire(self):
@@ -464,7 +468,7 @@ class Application(tk.Tk):
         if not chemin:
             return
         try:
-            ecran.image = self.sauvegarde.importer_image(chemin)
+            ecran.image, ecran.nom = self.sauvegarde.importer_image(chemin), ""
         except Exception as erreur:
             messagebox.showerror("Image", f"Impossible d'ouvrir cette image.\n\n{erreur}")
             return
@@ -472,7 +476,7 @@ class Application(tk.Tk):
         self._rendre_focus()
 
     def retirer_image(self):
-        self.ecran.image = ""
+        self.ecran.image = self.ecran.nom = ""
         self._apres_modification()
 
     def _apres_modification(self):
@@ -501,7 +505,7 @@ class Application(tk.Tk):
     def enregistrer_projet_sous(self):
         chemin = filedialog.asksaveasfilename(
             parent=self, title="Enregistrer le projet", defaultextension=EXTENSION,
-            filetypes=TYPES_PROJET, initialfile=Path(self.projet).name if self.projet else "Mon diaporama")
+            filetypes=TYPES_PROJET, initialfile=Path(self.projet).name if self.projet else self.nom_propose)
         return bool(chemin) and self._ecrire_projet(chemin)
 
     def _ecrire_projet(self, chemin):
@@ -550,6 +554,32 @@ class Application(tk.Tk):
         if manquantes:
             messagebox.showwarning("Projet", f"{manquantes} image(s) de ce projet n'ont pas pu être lues.")
 
+    def importer_pdf(self):
+        """Crée un nouveau projet avec un écran par page du PDF."""
+        if not self._peut_quitter_projet():
+            return
+        chemin = filedialog.askopenfilename(
+            parent=self, title="Importer une présentation PDF", filetypes=[("Présentation PDF", "*.pdf")])
+        if not chemin:
+            return
+
+        def progression(page, total):
+            self.l_aide.config(text=f"Import de la diapo {page} sur {total}…")
+            self.update_idletasks()
+
+        try:
+            ecrans = self.sauvegarde.importer_pdf(chemin, progression)
+        except (OSError, ValueError) as erreur:
+            messagebox.showerror(
+                "Import", f"Impossible d'importer ce fichier.\n\n{erreur}\n\n"
+                "Dans PowerPoint ou Impress, enregistre d'abord ta présentation au format PDF.")
+            return
+        finally:
+            self._changer_edition(self._edition)  # remet le texte d'aide habituel
+        self._remplacer_projet(ecrans, {}, None)
+        self.nom_propose = Path(chemin).stem
+        self._programmer_sauvegarde()  # le projet reste à enregistrer
+
     def _remplacer_projet(self, ecrans, reglages, chemin):
         self.ecrans = ecrans
         self.v_auto.set(False)
@@ -557,6 +587,7 @@ class Application(tk.Tk):
         self.v_delai.set(str(reglages.get("delai", 10)))
         self._remplir_liste()
         self.aller_a(0)
+        self.nom_propose = "Mon diaporama"
         self._projet_a_jour(chemin)
 
     # --- Sauvegarde automatique ---

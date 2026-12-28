@@ -55,10 +55,12 @@ class Ecran:
     fond: str = "#1e2a44"
     image: str = ""  # nom du fichier copié dans le dossier de données
     cadrage: str = "Remplir"
+    nom: str = ""  # affiché dans la liste quand il n'y a pas de texte
 
     def __post_init__(self):
         """Remplace toute valeur invalide (fichier modifié à la main, police absente…)."""
         self.texte = str(self.texte)
+        self.nom = str(self.nom)
         # .name : une image vient toujours du dossier de données, jamais d'ailleurs.
         self.image = Path(str(self.image or "")).name
         self.contour = bool(self.contour)
@@ -83,7 +85,9 @@ class Ecran:
     @property
     def titre(self):
         lignes = self.texte.strip().splitlines()
-        return lignes[0][:40] if lignes else ("(image)" if self.image else "(vide)")
+        if lignes:
+            return lignes[0][:40]
+        return self.nom[:40] or ("(image)" if self.image else "(vide)")
 
 
 # --- Sauvegarde ---------------------------------------------------------------
@@ -152,6 +156,34 @@ class Sauvegarde:
         if not (self.images / nom).exists():
             (self.images / nom).write_bytes(octets)
         return nom
+
+    def importer_pdf(self, chemin, progression=lambda page, total: None):
+        """Transforme chaque page d'un PDF en écran. Lève ValueError si le PDF est illisible."""
+        import pypdfium2
+
+        octets = Path(chemin).read_bytes()
+        ecrans = []
+        try:
+            with pypdfium2.PdfDocument(octets) as pdf:
+                for n in range(len(pdf)):
+                    progression(n + 1, len(pdf))
+                    page = pdf[n]
+                    largeur, hauteur = page.get_size()
+                    zoom = min(LARGEUR / largeur, HAUTEUR / hauteur)
+                    tampon = io.BytesIO()
+                    page.render(scale=zoom).to_pil().convert("RGB").save(tampon, "PNG")
+                    lignes = page.get_textpage().get_text_bounded().split("\n")
+                    titre = next((" ".join(l.split()) for l in lignes if l.strip()), "")
+                    ecrans.append(Ecran(image=self._ajouter_image(tampon.getvalue(), ".png"),
+                                        cadrage="Image entière", fond="#000000",
+                                        nom=titre or f"Diapo {n + 1}"))
+        except pypdfium2.PdfiumError as erreur:
+            if "password" in str(erreur).lower():
+                raise ValueError("Ce PDF est protégé par un mot de passe.") from erreur
+            raise ValueError("Ce fichier n'est pas un PDF valide, ou il est abîmé.") from erreur
+        if not ecrans:
+            raise ValueError("Ce PDF ne contient aucune page.")
+        return ecrans
 
     # Un projet est une archive ZIP : ecrans.json et les images utilisées.
 

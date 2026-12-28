@@ -23,6 +23,9 @@ Le dépôt ne contient que le code : `./construire.sh dossier` (sous Linux, avec
 - **Défilement auto** : il attend tant qu'on est en train d'écrire.
 - Un texte trop long pour l'écran est réduit automatiquement.
 - **Projets** (menu « Projet ») : Nouveau, Ouvrir (Ctrl+O), Enregistrer (Ctrl+S), Enregistrer sous (Ctrl+Maj+S). Un projet est un seul fichier `.diapo`, images comprises. Une étoile `*` dans le titre signale des modifications pas encore enregistrées dans ce fichier.
+- **Importer une présentation** : menu « Projet » → « Importer un PDF ». Chaque diapo devient un écran d'un nouveau projet.
+  - PowerPoint : Fichier → Exporter → Créer un document PDF. Impress : Fichier → Exporter vers → Exporter au format PDF.
+  - Les diapos deviennent des images : leur texte se corrige dans PowerPoint ou Impress, mais on peut écrire par-dessus dans le logiciel. Les animations et les vidéos ne sont pas conservées.
 - Le travail en cours est aussi enregistré tout seul, et retrouvé au lancement suivant, dans `%APPDATA%\DiffusionWebcam`, avec une copie des images.
 
 ## Bon à savoir
