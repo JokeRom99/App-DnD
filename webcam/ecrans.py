@@ -1,10 +1,11 @@
 """Les écrans du diaporama : contenu, sauvegarde et dessin en image."""
 
 import hashlib
+import io
 import json
 import os
-import shutil
 import sys
+import zipfile
 from dataclasses import asdict, dataclass, fields
 from functools import lru_cache
 from pathlib import Path
@@ -95,7 +96,29 @@ def dossier_donnees():
     return base / "DiffusionWebcam"
 
 
+def _lire_contenu(texte):
+    """Lit le JSON des écrans ; lève ValueError s'il est invalide."""
+    try:
+        contenu = json.loads(texte)
+        connus = {f.name for f in fields(Ecran)}
+        ecrans = [Ecran(**{k: v for k, v in e.items() if k in connus}) for e in contenu["ecrans"]]
+        return ecrans, dict(contenu.get("reglages", {}))
+    except (ValueError, KeyError, TypeError, AttributeError) as erreur:
+        raise ValueError("contenu illisible") from erreur
+
+
+def _ecrire_contenu(ecrans, reglages):
+    contenu = {"ecrans": [asdict(e) for e in ecrans], "reglages": reglages}
+    return json.dumps(contenu, ensure_ascii=False, indent=2)
+
+
+def ecrans_de_depart():
+    return [Ecran(texte="Bienvenue !"), Ecran(texte="De retour dans 5 minutes", fond="#5a1f1f")]
+
+
 class Sauvegarde:
+    """Le travail en cours, enregistré automatiquement, et les fichiers de projet."""
+
     def __init__(self, dossier=None):
         self.dossier = Path(dossier or dossier_donnees())
         self.images = self.dossier / "images"
@@ -107,37 +130,67 @@ class Sauvegarde:
         ecrans, reglages = [], {}
         if self.fichier.exists():
             try:
-                contenu = json.loads(self.fichier.read_text(encoding="utf-8"))
-                connus = {f.name for f in fields(Ecran)}
-                ecrans = [Ecran(**{k: v for k, v in e.items() if k in connus})
-                          for e in contenu["ecrans"]]
-                reglages = dict(contenu.get("reglages", {}))
-            except (ValueError, KeyError, TypeError, AttributeError):
-                ecrans, reglages = [], {}
+                ecrans, reglages = _lire_contenu(self.fichier.read_text(encoding="utf-8"))
+            except ValueError:
                 os.replace(self.fichier, self.fichier.with_suffix(".illisible.json"))
-        if not ecrans:
-            ecrans = [
-                Ecran(texte="Bienvenue !"),
-                Ecran(texte="De retour dans 5 minutes", fond="#5a1f1f"),
-            ]
-        return ecrans, reglages
+        return ecrans or ecrans_de_depart(), reglages
 
     def enregistrer(self, ecrans, reglages):
-        contenu = {"ecrans": [asdict(e) for e in ecrans], "reglages": reglages}
         temporaire = self.fichier.with_suffix(".tmp")
-        temporaire.write_text(json.dumps(contenu, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporaire.write_text(_ecrire_contenu(ecrans, reglages), encoding="utf-8")
         os.replace(temporaire, self.fichier)
 
     def importer_image(self, source):
         """Copie l'image dans le dossier de données : l'original peut ensuite être déplacé."""
         source = Path(source)
-        with Image.open(source) as image:
-            image.load()  # lève une erreur si le fichier n'est pas une image lisible
-        empreinte = hashlib.sha256(source.read_bytes()).hexdigest()[:16]
-        nom = empreinte + source.suffix.lower()
+        return self._ajouter_image(source.read_bytes(), source.suffix)
+
+    def _ajouter_image(self, octets, extension):
+        with Image.open(io.BytesIO(octets)) as image:
+            image.load()  # lève une erreur si ce n'est pas une image lisible
+        nom = hashlib.sha256(octets).hexdigest()[:16] + extension.lower()
         if not (self.images / nom).exists():
-            shutil.copyfile(source, self.images / nom)
+            (self.images / nom).write_bytes(octets)
         return nom
+
+    # Un projet est une archive ZIP : ecrans.json et les images utilisées.
+
+    def exporter_projet(self, chemin, ecrans, reglages):
+        """Écrit le projet, et renvoie le nombre d'images introuvables."""
+        chemin = Path(chemin)
+        temporaire = chemin.with_name(chemin.name + ".tmp")
+        manquantes = 0
+        try:
+            with zipfile.ZipFile(temporaire, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("ecrans.json", _ecrire_contenu(ecrans, reglages))
+                for nom in sorted({e.image for e in ecrans if e.image}):
+                    if (self.images / nom).is_file():
+                        archive.write(self.images / nom, "images/" + nom, zipfile.ZIP_STORED)
+                    else:
+                        manquantes += 1
+            os.replace(temporaire, chemin)
+        finally:
+            temporaire.unlink(missing_ok=True)
+        return manquantes
+
+    def importer_projet(self, chemin):
+        """Renvoie (écrans, réglages, nombre d'images illisibles)."""
+        try:
+            with zipfile.ZipFile(chemin) as archive:
+                ecrans, reglages = _lire_contenu(archive.read("ecrans.json").decode("utf-8"))
+                noms = {}
+                for nom in {e.image for e in ecrans if e.image}:
+                    try:
+                        noms[nom] = self._ajouter_image(archive.read("images/" + nom), Path(nom).suffix)
+                    except (KeyError, OSError, ValueError, Image.DecompressionBombError):
+                        noms[nom] = ""
+        except (zipfile.BadZipFile, KeyError, ValueError) as erreur:
+            raise ValueError("Ce fichier n'est pas un projet valide, ou il est abîmé.") from erreur
+        if not ecrans:
+            raise ValueError("Ce projet ne contient aucun écran.")
+        for ecran in ecrans:
+            ecran.image = noms.get(ecran.image, "")
+        return ecrans, reglages, list(noms.values()).count("")
 
 
 # --- Dessin -------------------------------------------------------------------

@@ -22,7 +22,8 @@ Le dépôt ne contient que le code : `./construire.sh dossier` (sous Linux, avec
 - Changer d'écran : boutons, clic dans la liste, flèches ← → (quand on n'est pas en train d'écrire) ou Page préc. / Page suiv., qui sont aussi les touches des télécommandes de présentation. La fenêtre du logiciel doit être au premier plan.
 - **Défilement auto** : il attend tant qu'on est en train d'écrire.
 - Un texte trop long pour l'écran est réduit automatiquement.
-- Les écrans sont enregistrés tout seuls dans `%APPDATA%\DiffusionWebcam`, avec une copie des images.
+- **Projets** (menu « Projet ») : Nouveau, Ouvrir (Ctrl+O), Enregistrer (Ctrl+S), Enregistrer sous (Ctrl+Maj+S). Un projet est un seul fichier `.diapo`, images comprises. Une étoile `*` dans le titre signale des modifications pas encore enregistrées dans ce fichier.
+- Le travail en cours est aussi enregistré tout seul, et retrouvé au lancement suivant, dans `%APPDATA%\DiffusionWebcam`, avec une copie des images.
 
 ## Bon à savoir
 

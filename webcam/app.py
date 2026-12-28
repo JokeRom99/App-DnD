@@ -3,15 +3,18 @@
 import copy
 import time
 import tkinter as tk
+from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from PIL import Image, ImageDraw, ImageTk
 
 from diffusion import Diffuseur
 from ecrans import (CADRAGES, HAUTEUR, HORIZONTAL, LARGEUR, POLICES, VERTICAL, Ecran,
-                    Sauvegarde, dessiner, mise_en_page)
+                    Sauvegarde, dessiner, ecrans_de_depart, mise_en_page)
 
 TAILLES = (30, 40, 50, 60, 70, 80, 100, 120, 150, 200, 300)
+EXTENSION = ".diapo"
+TYPES_PROJET = [("Projet de diaporama", "*" + EXTENSION)]
 AIDE = "Clique sur l'image pour écrire dessus."
 AIDE_EDITION = "Tape ton texte directement sur l'image. Échap pour terminer."
 
@@ -19,12 +22,13 @@ AIDE_EDITION = "Tape ton texte directement sur l'image. Échap pour terminer."
 class Application(tk.Tk):
     def __init__(self, sauvegarde=None):
         super().__init__()
-        self.title("Diffusion webcam")
         self.resizable(False, False)
         self.sauvegarde = sauvegarde or Sauvegarde()
         self.ecrans, reglages = self.sauvegarde.charger()
         self.index = 0
         self.diffuseur = Diffuseur()
+        self.projet = reglages.get("projet") or None  # fichier du projet ouvert
+        self.modifie = bool(reglages.get("modifie", False))  # depuis son dernier enregistrement
         self._remplissage = False  # vrai pendant que le code remplit les champs
         self._minuteur_auto = None
         self._minuteur_sauvegarde = None
@@ -37,7 +41,9 @@ class Application(tk.Tk):
         self.v_auto = tk.BooleanVar(value=False)
         self.v_delai = tk.StringVar(value=str(reglages.get("delai", 10)))
 
+        self._construire_menu()
         self._construire()
+        self._actualiser_fenetre()
         self._remplir_liste()
         self.aller_a(0, fondu=False)
         self.liste.focus_set()
@@ -52,6 +58,21 @@ class Application(tk.Tk):
         self._rafraichir()
 
     # --- Fenêtre ---
+
+    def _construire_menu(self):
+        barre = tk.Menu(self)
+        menu = tk.Menu(barre, tearoff=False)
+        barre.add_cascade(label="Projet", menu=menu)
+        self._raccourcis = (
+            ("Nouveau", "Ctrl+N", "<Control-n>", self.nouveau_projet),
+            ("Ouvrir…", "Ctrl+O", "<Control-o>", self.ouvrir_projet),
+            ("Enregistrer", "Ctrl+S", "<Control-s>", self.enregistrer_projet),
+            ("Enregistrer sous…", "Ctrl+Maj+S", "<Control-Shift-S>", self.enregistrer_projet_sous),
+        )
+        for titre, raccourci, touche, action in self._raccourcis:
+            menu.add_command(label=titre, accelerator=raccourci, command=action)
+            self.bind(touche, lambda e, a=action: a())
+        self.config(menu=barre)
 
     def _construire(self):
         gauche = ttk.Frame(self, padding=10)
@@ -150,7 +171,7 @@ class Application(tk.Tk):
     def _construire_apercu(self, parent):
         # Aperçu agrandi sur les écrans haute définition, réduit sur les petits.
         zoom = min(self.winfo_fpixels("1i") / 96, (self.winfo_screenwidth() - 330) / 800,
-                   (self.winfo_screenheight() - 270) / 450)
+                   (self.winfo_screenheight() - 300) / 450)
         largeur = int(800 * max(0.7, zoom))
         self.taille_apercu = (largeur, largeur * HAUTEUR // LARGEUR)
 
@@ -170,6 +191,9 @@ class Application(tk.Tk):
         self.texte.bind("<FocusIn>", lambda e: self._changer_edition(True))
         self.texte.bind("<Tab>", lambda e: "break")
         self.texte.bind("<Control-a>", lambda e: self._tout_selectionner())
+        # Sans « break », Ctrl+O et Ctrl+N modifieraient aussi le texte.
+        for _, _, touche, action in self._raccourcis:
+            self.texte.bind(touche, lambda e, a=action: (a(), "break")[1])
         for touche, action in (("Up", lambda: self._vers_ligne(-1)), ("Down", lambda: self._vers_ligne(1)),
                                ("Home", lambda: self._bord_de_ligne(0)), ("End", lambda: self._bord_de_ligne(1))):
             self.texte.bind(f"<{touche}>", lambda e, a=action: self._placer_curseur(a()))
@@ -399,7 +423,7 @@ class Application(tk.Tk):
         self.b_image.config(text="Changer l'image…" if self.ecran.image else "Ajouter une image…")
         self.b_retirer.state(["!disabled" if self.ecran.image else "disabled"])
 
-    def _texte_modifie(self, _):
+    def _texte_modifie(self, _=None):
         if not self.texte.edit_modified():
             return
         self.texte.edit_modified(False)
@@ -461,18 +485,96 @@ class Application(tk.Tk):
     def _montrer(self, fondu):
         self.diffuseur.montrer(dessiner(self.ecran, self.sauvegarde.images), fondu)
 
-    # --- Sauvegarde ---
+    # --- Projets ---
+
+    def _actualiser_fenetre(self):
+        nom = Path(self.projet).stem if self.projet else "Sans titre"
+        self.title(f"{'*' if self.modifie else ''}{nom} – Diffusion webcam")
+
+    def _reglages(self):
+        return {"fondu": self.v_fondu.get(), "delai": self._delai()}
+
+    def enregistrer_projet(self):
+        """Renvoie vrai si le projet a bien été enregistré."""
+        return self._ecrire_projet(self.projet) if self.projet else self.enregistrer_projet_sous()
+
+    def enregistrer_projet_sous(self):
+        chemin = filedialog.asksaveasfilename(
+            parent=self, title="Enregistrer le projet", defaultextension=EXTENSION,
+            filetypes=TYPES_PROJET, initialfile=Path(self.projet).name if self.projet else "Mon diaporama")
+        return bool(chemin) and self._ecrire_projet(chemin)
+
+    def _ecrire_projet(self, chemin):
+        self._texte_modifie()  # prend en compte la toute dernière frappe
+        try:
+            manquantes = self.sauvegarde.exporter_projet(chemin, self.ecrans, self._reglages())
+        except OSError as erreur:
+            messagebox.showerror("Projet", f"Le projet n'a pas pu être enregistré.\n\n{erreur}")
+            return False
+        self._projet_a_jour(chemin)
+        if manquantes:
+            messagebox.showwarning("Projet", f"Projet enregistré, mais {manquantes} image(s) introuvable(s).")
+        return True
+
+    def _projet_a_jour(self, chemin):
+        self.projet, self.modifie = chemin, False
+        self._actualiser_fenetre()
+        self._enregistrer()
+
+    def _peut_quitter_projet(self):
+        """Propose d'enregistrer les modifications. Renvoie faux si l'utilisateur annule."""
+        self._texte_modifie()
+        if not self.modifie:
+            return True
+        reponse = messagebox.askyesnocancel(
+            "Projet", "Enregistrer les modifications du projet en cours ?", parent=self)
+        return reponse is False or (reponse is True and self.enregistrer_projet())
+
+    def nouveau_projet(self):
+        if self._peut_quitter_projet():
+            self._remplacer_projet(ecrans_de_depart(), {}, None)
+
+    def ouvrir_projet(self):
+        if not self._peut_quitter_projet():
+            return
+        chemin = filedialog.askopenfilename(
+            parent=self, title="Ouvrir un projet", filetypes=TYPES_PROJET)
+        if not chemin:
+            return
+        try:
+            ecrans, reglages, manquantes = self.sauvegarde.importer_projet(chemin)
+        except (OSError, ValueError) as erreur:
+            messagebox.showerror("Projet", f"Impossible d'ouvrir ce projet.\n\n{erreur}")
+            return
+        self._remplacer_projet(ecrans, reglages, chemin)
+        if manquantes:
+            messagebox.showwarning("Projet", f"{manquantes} image(s) de ce projet n'ont pas pu être lues.")
+
+    def _remplacer_projet(self, ecrans, reglages, chemin):
+        self.ecrans = ecrans
+        self.v_auto.set(False)
+        self.v_fondu.set(bool(reglages.get("fondu", True)))
+        self.v_delai.set(str(reglages.get("delai", 10)))
+        self._remplir_liste()
+        self.aller_a(0)
+        self._projet_a_jour(chemin)
+
+    # --- Sauvegarde automatique ---
 
     def _programmer_sauvegarde(self):
+        self.modifie = True
+        self._actualiser_fenetre()
         if self._minuteur_sauvegarde:
             self.after_cancel(self._minuteur_sauvegarde)
         self._minuteur_sauvegarde = self.after(500, self._enregistrer)
 
     def _enregistrer(self):
-        self._minuteur_sauvegarde = None
+        if self._minuteur_sauvegarde:
+            self.after_cancel(self._minuteur_sauvegarde)
+            self._minuteur_sauvegarde = None
         try:
             self.sauvegarde.enregistrer(
-                self.ecrans, {"fondu": self.v_fondu.get(), "delai": self._delai()})
+                self.ecrans, self._reglages() | {"projet": self.projet, "modifie": self.modifie})
         except OSError as erreur:
             messagebox.showerror("Sauvegarde", f"Les écrans n'ont pas pu être enregistrés.\n\n{erreur}")
 
@@ -515,6 +617,7 @@ class Application(tk.Tk):
                 f"Détail : {self.diffuseur.message}"))
 
     def quitter(self):
+        self._texte_modifie()
         self._enregistrer()
         self.diffuseur.arreter()
         self.destroy()
