@@ -5,8 +5,11 @@ Logiciel pour Windows qui envoie un diaporama (images, fonds unis et textes modi
 ## Installation (une seule fois)
 
 1. Installer [OBS Studio](https://obsproject.com), qui fournit la webcam virtuelle, puis redémarrer le PC. Il n'est pas nécessaire d'ouvrir OBS.
-2. Installer [Python](https://www.python.org/downloads/) (3.10 ou plus récent, 64 bits).
-3. Double-cliquer sur `Lancer.bat`. Le premier lancement télécharge les composants nécessaires ; les suivants sont immédiats et marchent hors connexion.
+2. Extraire tout le fichier `DiffusionWebcam.zip`, puis double-cliquer sur `Lancer.bat` dans le dossier extrait.
+
+Python n'a pas besoin d'être installé, le logiciel contient le sien, et il fonctionne hors connexion. Il faut un Windows 64 bits.
+
+Le dépôt ne contient que le code : `./construire.sh dossier` (sous Linux, avec `uv` et `zip`) fabrique `DiffusionWebcam.zip`.
 
 ## Utilisation
 

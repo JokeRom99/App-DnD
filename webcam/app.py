@@ -1,7 +1,6 @@
 """Diffusion webcam : diaporama d'images et de textes envoyé comme une webcam."""
 
 import copy
-import sys
 import time
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, ttk
@@ -522,8 +521,4 @@ class Application(tk.Tk):
 
 
 if __name__ == "__main__":
-    if sys.platform == "win32":
-        import ctypes
-
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # fenêtre nette sur écran haute définition
     Application().mainloop()
